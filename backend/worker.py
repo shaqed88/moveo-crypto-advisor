@@ -191,9 +191,10 @@ async def explain_all(alerts: list[dict[str, Any]], day: str) -> None:
 
 
 def _known_today(day: str) -> set[tuple[str, str]]:
+    """Today's alerts already stored WITH an explanation (older rows without one get explained once)."""
     with SessionLocal() as db:
         return {(c, k) for c, k in db.execute(select(AnomalyAlert.coin_id, AnomalyAlert.kind)
-                                               .where(AnomalyAlert.day == day)).all()}
+                                               .where(AnomalyAlert.day == day, AnomalyAlert.explanation.is_not(None))).all()}
 
 
 def _store(alerts: list[dict[str, Any]], day: str) -> None:

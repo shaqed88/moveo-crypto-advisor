@@ -71,6 +71,7 @@ import agent_trace  # noqa: E402
 import committee  # noqa: E402
 import dashboard  # noqa: E402
 import database  # noqa: E402
+import meme_ai  # noqa: E402
 import meme_service  # noqa: E402
 import news_aggregator  # noqa: E402
 import quant  # noqa: E402
@@ -82,7 +83,7 @@ from auth import (  # noqa: E402
     create_token, find_user, get_current_user, hash_password, username_from_email, verify_password,
 )
 from database import SessionLocal, get_db  # noqa: E402
-from models import ChatMessage, ChatSession, DailyInsight, FeedbackVote, SavedPortfolio, User  # noqa: E402
+from models import ChatMessage, ChatSession, DailyInsight, DailyMeme, FeedbackVote, SavedPortfolio, User  # noqa: E402
 from schemas import (  # noqa: E402
     AllocationInput,
     AuthResponse,
@@ -610,6 +611,87 @@ def _insight_out(row: DailyInsight, *, cached: bool) -> dict:
         tr.update(cache_hit=True, estimated_cost_usd=0.0)
     return {"id": f"insight-{row.id}", "day": row.day, "content": row.content, "model": row.model,
             "created_at": row.created_at.isoformat(), "cached": cached, "trace": tr}
+
+
+# ---------------------------------------------------------------------------
+# AI meme of the day (meme_ai.py): one model call per user per day at most
+# ---------------------------------------------------------------------------
+_meme_tasks: dict[tuple[int, str, str], asyncio.Task] = {}
+RULE_MEME_RETRY_S = 2 * 3600  # a template-caption fallback is retried after 2 h (the model may be back)
+
+
+def _fresh_meme(db: DB, user_id: int, day: str, phash: str) -> DailyMeme | None:
+    row = db.scalar(select(DailyMeme).where(DailyMeme.user_id == user_id, DailyMeme.day == day))
+    if row is None or row.prefs_hash != phash:
+        return None
+    created = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=timezone.utc)
+    if row.model == meme_ai.RULE_LABEL and (datetime.now(timezone.utc) - created).total_seconds() > RULE_MEME_RETRY_S:
+        return None
+    return row
+
+
+async def _generate_meme(user_id: int, prefs: Preferences, day: str, phash: str) -> DailyMeme:
+    started, steps = time.perf_counter(), []
+
+    async def timed(name: str, coro):
+        t0 = time.perf_counter()
+        try:
+            out = await coro
+            ok = "ok"
+        except Exception as exc:  # noqa: BLE001 - the meme still renders from what is there
+            out, ok = exc, "error"
+        steps.append({"name": name, "latency_ms": round((time.perf_counter() - t0) * 1000), "status": ok,
+                      "summary": "live data" if ok == "ok" else type(out).__name__})
+        return None if ok == "error" else out
+
+    prices, news, fg = await asyncio.gather(timed("get_prices", dashboard.get_prices(prefs)),
+                                            timed("get_news", dashboard.get_news(prefs)),
+                                            timed("get_fear_greed", tools.get_fear_greed()))
+    t0 = time.perf_counter()
+    card = await meme_ai.generate(prefs, prices, news, fg, day)
+    steps.append({"name": "caption_meme", "latency_ms": round((time.perf_counter() - t0) * 1000), "status": "ok",
+                  "summary": card["model"]})
+    tr = agent_trace.build(model_label=None if card["model"] == meme_ai.RULE_LABEL else card["model"],
+                           tools_called=steps, total_latency_ms=round((time.perf_counter() - started) * 1000))
+    with SessionLocal() as db:
+        row = db.scalar(select(DailyMeme).where(DailyMeme.user_id == user_id, DailyMeme.day == day))
+        if row is None:
+            row = DailyMeme(user_id=user_id, day=day)
+        row.prefs_hash, row.data, row.model, row.trace = phash, card, card["model"][:80], tr
+        row.created_at = datetime.now(timezone.utc)
+        db.add(row)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            row = db.scalar(select(DailyMeme).where(DailyMeme.user_id == user_id, DailyMeme.day == day))
+        db.refresh(row)
+        db.expunge(row)
+        return row
+
+
+def _meme_out(row: DailyMeme, *, cached: bool) -> dict:
+    tr = dict(row.trace or agent_trace.build(model_label=row.model, total_latency_ms=0))
+    if cached:
+        tr.update(cache_hit=True, estimated_cost_usd=0.0)
+    return {**row.data, "cached": cached, "trace": tr}
+
+
+@app.api_route("/api/memes/daily", methods=["GET", "POST"])
+async def daily_meme(user: User = Depends(get_current_user), db: DB = Depends(get_db)) -> dict:
+    """Today's AI-captioned meme for this user (generated once per day, then served from the database)."""
+    prefs = _dashboard_prefs(user)
+    day, phash = dashboard.today(), dashboard.prefs_hash(prefs)
+    row = _fresh_meme(db, user.id, day, phash)
+    if row is not None:
+        return _meme_out(row, cached=True)
+    key = (user.id, day, phash)
+    task = _meme_tasks.get(key)
+    if task is None:
+        task = asyncio.create_task(_generate_meme(user.id, prefs, day, phash))
+        _meme_tasks[key] = task
+        task.add_done_callback(lambda _t: _meme_tasks.pop(key, None))
+    return _meme_out(await asyncio.shield(task), cached=False)
 
 
 def _my_votes(db: DB, user: User) -> list[FeedbackVote]:

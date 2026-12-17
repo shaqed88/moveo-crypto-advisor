@@ -552,3 +552,95 @@ def test_scan_writes_db_and_calls_llm_only_for_new_anomalies(monkeypatch):
     assert llm_calls == ["ZZZ"] and stores == [1]
     stored = [a for a in worker.recent_alerts(limit=50) if a["coin_id"] == coin_id][0]
     assert stored["explanation"].startswith("Zed rose")
+
+
+# =============================================================================
+# meme_ai: AI meme of the day (catalog, moods, structured output, fallback, cache, votes)
+# =============================================================================
+import meme_ai  # noqa: E402
+from schemas import FearGreed, Preferences  # noqa: E402
+
+PREFS = Preferences(interested_assets=["BTC", "SOL"], investor_type="day_trader", content_types=["fun"])
+PRICES = {"coins": [{"symbol": "BTC", "change_24h_pct": -1.0}, {"symbol": "SOL", "change_24h_pct": -7.4}]}
+NEWS = {"articles": [{"title": "Solana network halts for 2 hours", "source": "Decrypt"}]}
+FG = FearGreed(value=18, classification="Extreme Fear", updated_at="now")
+
+
+def test_template_catalog_is_well_formed():
+    assert len(meme_ai.TEMPLATES) >= 24 and set(meme_ai.MOODS) == {"crash", "fomo", "crab_sideways", "ath", "neutral", "degen"}
+    labels = set(meme_service.INVESTOR_LABEL.values())
+    for t in meme_ai.TEMPLATES:
+        assert t["image_url"].startswith("https://i.imgflip.com/") and set(t["moods"]) <= set(meme_ai.MOODS)
+        assert set(t["investor_types"]) <= labels and t["fallback_top"] and t["fallback_bottom"]
+    assert all(set(m["moods"]) <= set(meme_ai.MOODS) for m in meme_service.LIBRARY)
+
+
+def test_market_moods_and_context():
+    assert meme_ai.market_moods(18, -7.4, "day_trader") == ["crash", "degen"]
+    assert meme_ai.market_moods(80, 9.0) == ["ath", "fomo"]
+    assert meme_ai.market_moods(50, 0.4) == ["crab_sideways"] and meme_ai.market_moods(None, None) == ["neutral"]
+    ctx = meme_ai.context(PREFS, PRICES, NEWS, FG)
+    assert ctx["coin"] == "SOL" and ctx["move_text"] == "-7.4%" and ctx["headline"]["source"] == "Decrypt"
+
+
+def test_rule_fallback_caption_and_card_shape(monkeypatch):
+    async def no_model(ctx, cands):
+        raise RuntimeError("quota")
+    monkeypatch.setattr(meme_ai, "_llm", no_model)
+    card = asyncio.run(meme_ai.generate(PREFS, PRICES, NEWS, FG, "2026-12-17"))
+    assert card["model"] == meme_ai.RULE_LABEL and card["ai_generated"] is False
+    assert {"crash", "degen"} & set(card["moods"]) and "{" not in card["top_text"] + card["bottom_text"]
+    assert card["id"] == f"ai-2026-12-17-{card['template_id']}" and card["top"] == card["top_text"]  # legacy aliases
+    assert card["match_reason"] == card["why_picked"]
+
+
+def test_llm_meme_is_validated_against_candidates(monkeypatch):
+    import agent
+    from types import SimpleNamespace as NS
+
+    replies = [meme_ai.AIMeme(template_id="not-a-template", top_text="x", bottom_text="y", why_picked="w", source_headline=""),
+               None]
+
+    class Fake:
+        def __init__(self):
+            self.messages = NS(parse=self.parse)
+
+        async def parse(self, **kw):
+            assert "<templates>" in kw["messages"][0]["content"] and kw["output_format"] is meme_ai.AIMeme
+            out = replies.pop(0)
+            return NS(parsed_output=out, stop_reason="end_turn")
+    monkeypatch.setattr(agent, "_client", Fake())
+    monkeypatch.delenv("CLAUDE_FALLBACK", raising=False)
+    ctx = meme_ai.context(PREFS, PRICES, NEWS, FG)
+    cands = meme_ai.candidates(PREFS, ctx["moods"], ctx["coin"], "2026-12-17")
+    with pytest.raises(RuntimeError):  # a hallucinated template id is rejected
+        asyncio.run(meme_ai._llm(ctx, cands))
+    good = meme_ai.AIMeme(template_id=cands[1]["id"], top_text="SOL -7.4% today", bottom_text="Me: buying the dip",
+                          why_picked="Extreme Fear and you trade daily.", source_headline=NEWS["articles"][0]["title"])
+    replies[:] = [good]
+    meme, model = asyncio.run(meme_ai._llm(ctx, cands))
+    assert meme.template_id == cands[1]["id"] and model.startswith("Claude")  # the Fake is not the free client
+
+
+def test_daily_meme_endpoint_caches_and_votes(client, monkeypatch):
+    h = _login(client)
+    calls = []
+
+    async def gen(prefs, prices, news, fg, day):
+        calls.append(day)
+        ctx = meme_ai.context(prefs, None, None, None)
+        m = meme_ai.AIMeme(template_id="this-is-fine", top_text="BTC -3% today", bottom_text="This is fine",
+                           why_picked="Fear today.", source_headline="")
+        return meme_ai.to_card(m, ctx, day, "OpenRouter · m:free (free)")
+    monkeypatch.setattr(main.meme_ai, "generate", gen)
+    first = client.get("/api/memes/daily", headers=h).json()
+    assert first["cached"] is False and first["ai_generated"] and first["trace"]["model_used"] == "openrouter:free"
+    again = client.post("/api/memes/daily", headers=h).json()
+    assert again["cached"] is True and again["trace"]["cache_hit"] and again["id"] == first["id"] and calls == [calls[0]]
+    # the AI meme uses the normal vote path (Thompson sampling + context_snapshot)
+    item = {k: first[k] for k in ("top_text", "bottom_text", "coins", "investor_types", "moods", "template_id")}
+    r = client.post("/api/dashboard/vote", json={"section": "meme", "item_id": first["id"], "vote": 1, "item": item},
+                    headers=h)
+    assert r.status_code == 200
+    assert client.get("/api/dashboard/affinity", headers=h).json()["signals_processed"] == 1
+    assert client.get("/api/memes/daily").status_code == 401

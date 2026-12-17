@@ -120,6 +120,22 @@ class DailyInsight(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class DailyMeme(Base):
+    """The AI-captioned meme of the day: at most one model call per user per day (prefs_hash as for insights)."""
+
+    __tablename__ = "daily_memes"
+    __table_args__ = (UniqueConstraint("user_id", "day", name="uq_meme_user_day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    day: Mapped[str] = mapped_column(String(10))
+    prefs_hash: Mapped[str] = mapped_column(String(16))
+    data: Mapped[dict[str, Any]] = mapped_column(JSON)  # the card: template, captions, why_picked, source_headline
+    model: Mapped[str] = mapped_column(String(80))
+    trace: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class FeedbackVote(Base):
     """A thumbs up / down on one dashboard item - the training signal.
 

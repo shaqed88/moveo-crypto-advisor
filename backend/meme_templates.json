@@ -1,0 +1,423 @@
+{
+ "_about": "Blank meme templates for AI-captioned memes. moods: crash, fomo, crab_sideways, ath, neutral, degen. fallback_top/fallback_bottom are deterministic captions with {coin} {move} {fg} placeholders, used when no AI model answers.",
+ "moods": [
+  "crash",
+  "fomo",
+  "crab_sideways",
+  "ath",
+  "neutral",
+  "degen"
+ ],
+ "templates": [
+  {
+   "id": "disaster-girl",
+   "name": "Disaster Girl",
+   "image_url": "https://i.imgflip.com/23ls.jpg",
+   "moods": [
+    "crash",
+    "degen"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "{coin} {move} in 24h",
+   "fallback_bottom": "My leveraged long: it's fine"
+  },
+  {
+   "id": "waiting-skeleton",
+   "name": "Waiting Skeleton",
+   "image_url": "https://i.imgflip.com/2fm6x.jpg",
+   "moods": [
+    "crab_sideways"
+   ],
+   "investor_types": [
+    "HODLer"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "fallback_top": "Me waiting for {coin} to leave this range",
+   "fallback_bottom": "Day 47"
+  },
+  {
+   "id": "this-is-fine",
+   "name": "This Is Fine",
+   "image_url": "https://i.imgflip.com/wxica.jpg",
+   "moods": [
+    "crash"
+   ],
+   "investor_types": [
+    "HODLer",
+    "Swing Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Fear & Greed at {fg}",
+   "fallback_bottom": "This is fine. I'm a long-term investor."
+  },
+  {
+   "id": "hide-the-pain",
+   "name": "Hide the Pain Harold",
+   "image_url": "https://i.imgflip.com/gk5el.jpg",
+   "moods": [
+    "crash",
+    "crab_sideways"
+   ],
+   "investor_types": [
+    "HODLer",
+    "Swing Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Portfolio {move} today",
+   "fallback_bottom": "Smiling for the family dinner"
+  },
+  {
+   "id": "roll-safe",
+   "name": "Roll Safe",
+   "image_url": "https://i.imgflip.com/1h7in3.jpg",
+   "moods": [
+    "degen",
+    "neutral"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Can't get liquidated",
+   "fallback_bottom": "If you don't use leverage"
+  },
+  {
+   "id": "bad-luck-brian",
+   "name": "Bad Luck Brian",
+   "image_url": "https://i.imgflip.com/1bip.jpg",
+   "moods": [
+    "crash",
+    "fomo"
+   ],
+   "investor_types": [
+    "Swing Trader",
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Buys {coin} for the first time",
+   "fallback_bottom": "{move} the next day"
+  },
+  {
+   "id": "success-kid",
+   "name": "Success Kid",
+   "image_url": "https://i.imgflip.com/1bhk.jpg",
+   "moods": [
+    "ath",
+    "neutral"
+   ],
+   "investor_types": [
+    "HODLer"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "fallback_top": "Didn't check the chart all week",
+   "fallback_bottom": "{coin} {move}"
+  },
+  {
+   "id": "ancient-aliens",
+   "name": "Ancient Aliens",
+   "image_url": "https://i.imgflip.com/26am.jpg",
+   "moods": [
+    "neutral",
+    "crab_sideways"
+   ],
+   "investor_types": [
+    "NFT Collector",
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Why did {coin} move {move}?",
+   "fallback_bottom": "Whales"
+  },
+  {
+   "id": "yall-got-any-more",
+   "name": "Y'all Got Any More",
+   "image_url": "https://i.imgflip.com/21uy0f.jpg",
+   "moods": [
+    "fomo",
+    "degen"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Y'all got any more of that",
+   "fallback_bottom": "{coin} green candle"
+  },
+  {
+   "id": "one-does-not-simply",
+   "name": "One Does Not Simply",
+   "image_url": "https://i.imgflip.com/1bij.jpg",
+   "moods": [
+    "neutral",
+    "crab_sideways"
+   ],
+   "investor_types": [
+    "Swing Trader",
+    "HODLer"
+   ],
+   "coins": [],
+   "fallback_top": "One does not simply",
+   "fallback_bottom": "Time the {coin} bottom"
+  },
+  {
+   "id": "mocking-spongebob",
+   "name": "Mocking SpongeBob",
+   "image_url": "https://i.imgflip.com/1otk96.jpg",
+   "moods": [
+    "fomo",
+    "degen"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "\"{coin} can only go up\"",
+   "fallback_bottom": "{coin} cAn OnLy Go Up"
+  },
+  {
+   "id": "evil-kermit",
+   "name": "Evil Kermit",
+   "image_url": "https://i.imgflip.com/1e7ql7.jpg",
+   "moods": [
+    "degen",
+    "fomo"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Me: I'll DCA responsibly",
+   "fallback_bottom": "Also me: ape the whole bag into {coin}"
+  },
+  {
+   "id": "imagination-spongebob",
+   "name": "Imagination SpongeBob",
+   "image_url": "https://i.imgflip.com/3i7p.jpg",
+   "moods": [
+    "ath",
+    "fomo"
+   ],
+   "investor_types": [
+    "HODLer",
+    "NFT Collector"
+   ],
+   "coins": [
+    "BTC",
+    "ETH"
+   ],
+   "fallback_top": "{coin} new all-time high",
+   "fallback_bottom": "Imagination"
+  },
+  {
+   "id": "sleeping-shaq",
+   "name": "Sleeping Shaq",
+   "image_url": "https://i.imgflip.com/1nck6k.jpg",
+   "moods": [
+    "crab_sideways",
+    "neutral"
+   ],
+   "investor_types": [
+    "HODLer"
+   ],
+   "coins": [],
+   "fallback_top": "{coin} moving {move} sideways",
+   "fallback_bottom": "A 10% wick at 3am"
+  },
+  {
+   "id": "sad-pablo",
+   "name": "Sad Pablo Escobar",
+   "image_url": "https://i.imgflip.com/1c1uej.jpg",
+   "moods": [
+    "crab_sideways",
+    "crash"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Waiting for volatility",
+   "fallback_bottom": "{coin} {move}"
+  },
+  {
+   "id": "marked-safe",
+   "name": "Marked Safe From",
+   "image_url": "https://i.imgflip.com/2odckz.jpg",
+   "moods": [
+    "crash"
+   ],
+   "investor_types": [
+    "HODLer"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "fallback_top": "Marked safe from",
+   "fallback_bottom": "Panic selling today (Fear & Greed {fg})"
+  },
+  {
+   "id": "oprah",
+   "name": "Oprah You Get A",
+   "image_url": "https://i.imgflip.com/gtj5t.jpg",
+   "moods": [
+    "ath",
+    "fomo"
+   ],
+   "investor_types": [
+    "Day Trader",
+    "NFT Collector"
+   ],
+   "coins": [],
+   "fallback_top": "You get a green candle",
+   "fallback_bottom": "Everybody gets a green candle"
+  },
+  {
+   "id": "x-everywhere",
+   "name": "X, X Everywhere",
+   "image_url": "https://i.imgflip.com/1ihzfe.jpg",
+   "moods": [
+    "fomo",
+    "neutral"
+   ],
+   "investor_types": [
+    "Swing Trader",
+    "NFT Collector"
+   ],
+   "coins": [],
+   "fallback_top": "{coin} headlines",
+   "fallback_bottom": "{coin} headlines everywhere"
+  },
+  {
+   "id": "squidward-window",
+   "name": "Squidward Window",
+   "image_url": "https://i.imgflip.com/145qvv.jpg",
+   "moods": [
+    "fomo",
+    "crab_sideways"
+   ],
+   "investor_types": [
+    "Swing Trader",
+    "HODLer"
+   ],
+   "coins": [],
+   "fallback_top": "Me holding stablecoins",
+   "fallback_bottom": "Watching {coin} go {move}"
+  },
+  {
+   "id": "bernie-asking",
+   "name": "Bernie Once Again Asking",
+   "image_url": "https://i.imgflip.com/3oevdk.jpg",
+   "moods": [
+    "degen",
+    "crash"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "I am once again asking",
+   "fallback_bottom": "For {coin} to bounce"
+  },
+  {
+   "id": "monkey-puppet",
+   "name": "Monkey Puppet",
+   "image_url": "https://i.imgflip.com/2gnnjh.jpg",
+   "moods": [
+    "crash",
+    "fomo"
+   ],
+   "investor_types": [
+    "Swing Trader",
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "When someone asks how your {coin} is doing",
+   "fallback_bottom": "*looks away*"
+  },
+  {
+   "id": "they-dont-know",
+   "name": "They Don't Know",
+   "image_url": "https://i.imgflip.com/4pn1an.png",
+   "moods": [
+    "ath",
+    "neutral"
+   ],
+   "investor_types": [
+    "HODLer"
+   ],
+   "coins": [
+    "BTC",
+    "ETH"
+   ],
+   "fallback_top": "They don't know",
+   "fallback_bottom": "I DCA'd into {coin} at Fear & Greed {fg}"
+  },
+  {
+   "id": "pawn-stars",
+   "name": "Pawn Stars Best I Can Do",
+   "image_url": "https://i.imgflip.com/19vcz0.jpg",
+   "moods": [
+    "crash"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Market maker offering for my {coin}",
+   "fallback_bottom": "Best I can do is {move}"
+  },
+  {
+   "id": "change-my-mind",
+   "name": "Change My Mind",
+   "image_url": "https://i.imgflip.com/24y43o.jpg",
+   "moods": [
+    "neutral",
+    "crab_sideways"
+   ],
+   "investor_types": [
+    "HODLer"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "fallback_top": "Boring {coin} DCA beats trading",
+   "fallback_bottom": "Change my mind"
+  },
+  {
+   "id": "megamind-no",
+   "name": "Megamind Peeking",
+   "image_url": "https://i.imgflip.com/64sz4u.png",
+   "moods": [
+    "crash",
+    "crab_sideways"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "No gains?",
+   "fallback_bottom": "{coin} {move}"
+  },
+  {
+   "id": "types-of-headaches",
+   "name": "Types of Headaches",
+   "image_url": "https://i.imgflip.com/1yz6z4.jpg",
+   "moods": [
+    "crash",
+    "degen"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Types of headaches",
+   "fallback_bottom": "Checking {coin} every 5 minutes"
+  }
+ ]
+}

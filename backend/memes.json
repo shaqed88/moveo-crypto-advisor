@@ -1,5 +1,5 @@
 {
- "_about": "Curated crypto memes: a well-known meme template (imgflip image, every URL checked) with our own clean captions drawn over it by the frontend. Tagged by investor type, market mood (from the Fear & Greed Index) and coins so meme_service.py can match the user and the day. If an image ever fails, the card shows a text-only meme instead.",
+ "_about": "Curated crypto memes: a well-known meme template (imgflip image, every URL checked) with our own clean captions drawn over it by the frontend. Tagged by investor type, market mood (from the Fear & Greed Index) and coins so meme_service.py can match the user and the day. If an image ever fails, the card shows a text-only meme instead. moods: the 6-tag vocabulary (crash, fomo, crab_sideways, ath, neutral, degen) shared with meme_templates.json.",
  "memes": [
   {
    "id": "hodl-success",
@@ -16,6 +16,9 @@
    ],
    "coins": [
     "BTC"
+   ],
+   "moods": [
+    "neutral"
    ]
   },
   {
@@ -34,6 +37,9 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "crash"
    ]
   },
   {
@@ -52,6 +58,9 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "crash"
    ]
   },
   {
@@ -73,6 +82,9 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "crash"
    ]
   },
   {
@@ -92,6 +104,9 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "crash"
    ]
   },
   {
@@ -110,6 +125,9 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "neutral"
    ]
   },
   {
@@ -131,6 +149,11 @@
     "SOL",
     "ADA",
     "XRP"
+   ],
+   "moods": [
+    "crab_sideways",
+    "neutral",
+    "crash"
    ]
   },
   {
@@ -151,6 +174,10 @@
    ],
    "coins": [
     "BTC"
+   ],
+   "moods": [
+    "fomo",
+    "ath"
    ]
   },
   {
@@ -170,6 +197,9 @@
    "coins": [
     "ETH",
     "DeFi"
+   ],
+   "moods": [
+    "neutral"
    ]
   },
   {
@@ -189,6 +219,12 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "fomo",
+    "ath",
+    "crab_sideways",
+    "neutral"
    ]
   },
   {
@@ -207,6 +243,11 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "crash",
+    "crab_sideways",
+    "neutral"
    ]
   },
   {
@@ -226,6 +267,11 @@
    ],
    "coins": [
     "DeFi"
+   ],
+   "moods": [
+    "fomo",
+    "ath",
+    "neutral"
    ]
   },
   {
@@ -244,6 +290,10 @@
    "coins": [
     "BTC",
     "ETH"
+   ],
+   "moods": [
+    "neutral",
+    "crab_sideways"
    ]
   },
   {
@@ -261,6 +311,9 @@
    ],
    "coins": [
     "ETH"
+   ],
+   "moods": [
+    "neutral"
    ]
   },
   {
@@ -280,6 +333,9 @@
    "coins": [
     "ETH",
     "SOL"
+   ],
+   "moods": [
+    "crash"
    ]
   },
   {
@@ -299,6 +355,12 @@
    ],
    "coins": [
     "DOGE"
+   ],
+   "moods": [
+    "fomo",
+    "ath",
+    "crab_sideways",
+    "neutral"
    ]
   },
   {
@@ -320,6 +382,9 @@
    "coins": [
     "BTC",
     "ETH"
+   ],
+   "moods": [
+    "neutral"
    ]
   },
   {
@@ -340,6 +405,9 @@
     "ETH",
     "DeFi",
     "SOL"
+   ],
+   "moods": [
+    "neutral"
    ]
   },
   {
@@ -360,6 +428,9 @@
    "coins": [
     "XRP",
     "BNB"
+   ],
+   "moods": [
+    "crash"
    ]
   },
   {
@@ -378,6 +449,13 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "fomo",
+    "ath",
+    "crab_sideways",
+    "neutral",
+    "degen"
    ]
   },
   {
@@ -395,6 +473,11 @@
    ],
    "coins": [
     "BTC"
+   ],
+   "moods": [
+    "fomo",
+    "ath",
+    "crash"
    ]
   },
   {
@@ -413,6 +496,9 @@
    "coins": [
     "BTC",
     "ETH"
+   ],
+   "moods": [
+    "neutral"
    ]
   },
   {
@@ -430,6 +516,9 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "crash"
    ]
   },
   {
@@ -448,6 +537,13 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "fomo",
+    "ath",
+    "crab_sideways",
+    "neutral",
+    "degen"
    ]
   },
   {
@@ -466,6 +562,9 @@
    ],
    "coins": [
     "DOGE"
+   ],
+   "moods": [
+    "neutral"
    ]
   },
   {
@@ -485,6 +584,11 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "crash",
+    "crab_sideways",
+    "neutral"
    ]
   },
   {
@@ -502,6 +606,9 @@
    ],
    "coins": [
     "ETH"
+   ],
+   "moods": [
+    "neutral"
    ]
   },
   {
@@ -521,6 +628,11 @@
    ],
    "coins": [
     "DeFi"
+   ],
+   "moods": [
+    "fomo",
+    "ath",
+    "neutral"
    ]
   },
   {
@@ -541,6 +653,9 @@
    ],
    "coins": [
     "BTC"
+   ],
+   "moods": [
+    "neutral"
    ]
   },
   {
@@ -560,6 +675,9 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "crash"
    ]
   },
   {
@@ -578,6 +696,10 @@
    "coins": [
     "BTC",
     "ETH"
+   ],
+   "moods": [
+    "fomo",
+    "ath"
    ]
   },
   {
@@ -599,6 +721,9 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "crash"
    ]
   },
   {
@@ -620,6 +745,11 @@
     "SOL",
     "ADA",
     "XRP"
+   ],
+   "moods": [
+    "crash",
+    "crab_sideways",
+    "neutral"
    ]
   },
   {
@@ -639,6 +769,10 @@
    "coins": [
     "SOL",
     "DOGE"
+   ],
+   "moods": [
+    "fomo",
+    "ath"
    ]
   },
   {
@@ -657,6 +791,9 @@
    "coins": [
     "BTC",
     "ETH"
+   ],
+   "moods": [
+    "crash"
    ]
   },
   {
@@ -675,6 +812,9 @@
    ],
    "coins": [
     "SOL"
+   ],
+   "moods": [
+    "neutral"
    ]
   },
   {
@@ -693,6 +833,11 @@
    "coins": [
     "BTC",
     "ETH"
+   ],
+   "moods": [
+    "fomo",
+    "ath",
+    "crash"
    ]
   },
   {
@@ -714,6 +859,9 @@
    ],
    "coins": [
     "any"
+   ],
+   "moods": [
+    "crash"
    ]
   }
  ]

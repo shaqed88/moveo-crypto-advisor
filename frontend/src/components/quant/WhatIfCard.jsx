@@ -8,7 +8,8 @@ const SCENARIOS = [
   ["exchange_collapse", "🏚", "Exchange collapse"],
   ["altcoin_winter", "❄", "Altcoin winter"],
 ];
-const pct = (n) => `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
+const pct = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(2)}%`;
+const money = (n) => `${n < 0 ? "−" : n > 0 ? "+" : ""}${formatMoney(Math.abs(n))}`;
 
 /** What-If stress test on the user's saved portfolio. All numbers come from quant.py on the server. */
 export default function WhatIfCard() {
@@ -68,7 +69,7 @@ export default function WhatIfCard() {
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <Stat label="Before" value={formatMoney(r.before_usd)} />
               <Stat label="After" value={formatMoney(r.after_usd)} tone={r.delta_usd < 0 ? "down" : "up"} />
-              <Stat label="Change" value={`${formatMoney(r.delta_usd)} · ${pct(r.delta_pct)}`} tone={r.delta_usd < 0 ? "down" : "up"} />
+              <Stat label="Change" value={`${money(r.delta_usd)} · ${pct(r.delta_pct)}`} tone={r.delta_usd < 0 ? "down" : "up"} />
               <Stat label="Est. max drawdown" value={`−${r.est_max_drawdown_pct.toFixed(1)}%`} tone="down" />
             </div>
 
@@ -87,7 +88,7 @@ export default function WhatIfCard() {
                     />
                   </div>
                   <span className={`text-right ${l.shock_pct < 0 ? "text-down" : "text-slate-400"}`}>
-                    {l.shock_pct === 0 ? "holds $1" : `${l.shock_pct}% · ${formatMoney(l.delta_usd)}`}
+                    {l.shock_pct === 0 ? "holds $1" : `${l.shock_pct}% · ${money(l.delta_usd)}`}
                   </span>
                 </div>
               ))}

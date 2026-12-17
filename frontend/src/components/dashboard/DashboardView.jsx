@@ -1,6 +1,6 @@
 import TracePanel from "../TracePanel";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getAffinity, getAnomalies, getDashboard, getInsight, getMeme, sendVote } from "../../api";
+import { getAffinity, getAnomalies, getDailyMeme, getDashboard, getInsight, getMeme, sendVote } from "../../api";
 import { changeClass, formatPct, formatUsd, timeAgo } from "../../format";
 import { CONTENT_TYPES, investorLabel } from "../../profile";
 import Icon from "../Icon";
@@ -145,6 +145,8 @@ export default function DashboardView({ user, onAsk }) {
   const [insight, setInsight] = useState(null);
   const [insightError, setInsightError] = useState(null);
   const [meme, setMeme] = useState(null);
+  const [aiMeme, setAiMeme] = useState(null); // today's AI-captioned meme (cached server-side per day)
+  const browsedMemes = useRef(false);
   const [votes, setVotes] = useState({});
   const [affinity, setAffinity] = useState(null);
   const [anomalies, setAnomalies] = useState([]);
@@ -157,7 +159,7 @@ export default function DashboardView({ user, onAsk }) {
     try {
       const d = await getDashboard(excludeMeme);
       setData(d);
-      setMeme(d.meme);
+      setMeme((cur) => (cur?.ai_generated !== undefined && cur?.id?.startsWith("ai-") ? cur : d.meme));
       if (d.meme) seenMemes.current = [...seenMemes.current, d.meme.id];
       setVotes(Object.fromEntries(d.votes.map((v) => [voteKey(v.section, v.item_id), v.vote])));
     } catch (err) {
@@ -205,7 +207,22 @@ export default function DashboardView({ user, onAsk }) {
     }
   };
 
+  useEffect(() => {
+    let alive = true;
+    getDailyMeme()
+      .then((m) => {
+        if (!alive) return;
+        setAiMeme(m);
+        if (!browsedMemes.current) setMeme(m); // lead with today's AI meme unless the user already moved on
+      })
+      .catch(() => {}); // the library meme stays: nothing to show
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const nextMeme = async () => {
+    browsedMemes.current = true;
     try {
       const next = await getMeme(meme?.id, seenMemes.current);
       seenMemes.current = [...seenMemes.current, next.id];
@@ -258,17 +275,37 @@ export default function DashboardView({ user, onAsk }) {
     if (s.id === "meme") {
       return (
         <>
-          {meme?.match_reason && (
-            <p className="mb-3 self-center rounded-full border border-accent-2/40 bg-accent-2/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200">
-              {meme.match_reason}
-            </p>
-          )}
+          <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5">
+            {meme?.id?.startsWith("ai-") && (
+              <span className="rounded-full border border-up/40 bg-up/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-up">
+                {meme.ai_generated ? "✨ AI meme of the day" : "Meme of the day"}
+              </span>
+            )}
+            {meme?.match_reason && (
+              <p className="rounded-full border border-accent-2/40 bg-accent-2/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200">
+                {meme.match_reason}
+              </p>
+            )}
+          </div>
           <div className="flex flex-1 items-center">
             <MemeCard meme={meme} />
           </div>
-          <button onClick={nextMeme} className="mt-4 inline-flex items-center gap-1.5 self-center rounded-lg border border-line-strong bg-white/[0.04] px-4 py-2 text-xs font-medium text-slate-200 hover:border-accent/50 hover:text-white">
-            <Icon name="refresh" className="h-3.5 w-3.5" /> Next Meme
-          </button>
+          {meme?.source_headline && (
+            <p className="mt-2 text-center text-[11px] text-slate-500" dir="auto">
+              Inspired by: <span className="text-slate-400">“{meme.source_headline}”</span>
+            </p>
+          )}
+          {meme?.id?.startsWith("ai-") && <TracePanel trace={meme.trace} className="self-center" />}
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {aiMeme && meme?.id !== aiMeme.id && (
+              <button onClick={() => setMeme(aiMeme)} className="inline-flex items-center gap-1.5 rounded-lg border border-up/40 bg-up/10 px-3 py-2 text-xs font-medium text-up hover:bg-up/20">
+                ✨ AI meme of the day
+              </button>
+            )}
+            <button onClick={nextMeme} className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-white/[0.04] px-4 py-2 text-xs font-medium text-slate-200 hover:border-accent/50 hover:text-white">
+              <Icon name="refresh" className="h-3.5 w-3.5" /> Next Meme
+            </button>
+          </div>
         </>
       );
     }
@@ -349,7 +386,8 @@ export default function DashboardView({ user, onAsk }) {
     } else if (s.id === "meme" && meme) {
       itemId = meme.id;
       item = { template: meme.template, top: meme.top, bottom: meme.bottom, coins: meme.coins,
-        investor_types: meme.investor_types, market_mood: meme.market_mood };
+        investor_types: meme.investor_types, market_mood: meme.market_mood, moods: meme.moods,
+        template_id: meme.template_id, ai_generated: !!meme.ai_generated, source_headline: meme.source_headline };
     } else return null;
     return <VoteButtons label={s.title} value={votes[voteKey(s.id, itemId)]} onVote={(v) => vote(s.id, itemId, v, item)} />;
   };

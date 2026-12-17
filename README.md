@@ -218,6 +218,15 @@ a coin" while the policy *wants* a risk-aware alternative (a BTC/ETH core). The 
 passed in `<app_context>`. The model follows the hint for both the answer and the chips. The UI uses
 `dir="auto"`, so Hebrew renders right-to-left.
 
+### Four December upgrades
+
+| Feature | Where | How it stays cheap and honest |
+|---|---|---|
+| **AI meme of the day** | `meme_ai.py`, `meme_templates.json` (26 blank templates, 6 mood tags: crash, fomo, crab_sideways, ath, neutral, degen), `GET/POST /api/memes/daily` | Top headline + Fear & Greed + the user's coin move -> structured JSON `{template_id, top_text, bottom_text, why_picked, source_headline}`. The model chooses only among 6 pre-filtered templates (a made-up id is rejected). Free model -> template caption fallback. Stored in `daily_memes` once per user per day. Votes use the normal Thompson-sampling path. |
+| **"How I got this" traces** | `agent_trace.py`, `chat_messages.trace`, `daily_insights.trace`, `TracePanel.jsx` | Every chat answer, insight and AI meme carries `{model_used, tools_called[{name, latency_ms, status, summary}], total_latency_ms, estimated_cost_usd, cache_hit}`. Free / cached / rule answers cost $0.00; the Haiku estimate uses list prices. |
+| **Anomaly explainer + fact-checker** | `worker.py`, `news_aggregator.verify()`, agent tool `verify_news_claim` | A new Z-score anomaly is cross-checked against the 5 feeds. No matching news -> "No clear news catalyst found in the 5 feeds" with no model call; matching news -> a 2-sentence explanation (max 4 model calls a day). Written to Neon only when the anomaly is new. The fact-checker returns `confirmed` (2+ independent outlets), `mixed` (one outlet, or a denial) or `unverified_rumor`, counting outlets even when duplicate headlines were merged. |
+| **What-If stress test** | `quant.what_if()`, `POST /api/quant/stress-test`, `WhatIfCard.jsx` | 4 scenarios (BTC −30%, rate-hike shock, exchange collapse, altcoin winter) with different shocks per asset class (BTC, ETH, alts, meme coins, exchange tokens, stablecoins). Exact cents, worst-hit asset, estimated max drawdown. Uses the latest saved portfolio, or a $10,000 demo split. No LLM. |
+
 ### 100% free AI (`free_llm.py`)
 
 Every AI feature (the chat agent with its tools, the committee, the daily insight and the red-team audit) runs on
