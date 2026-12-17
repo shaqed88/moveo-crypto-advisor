@@ -14,8 +14,11 @@ and stress tests from real price history, and the chat renders them as **interac
 enforced in the prompt and in code, and a **live red-team evaluator** proves it on demand.
 
 > **Evaluator access:** sign in with **`demo@cryptoadvisor.ai` / `Demo1234!`** (or the username `demo`), or click
-> *Fill & Sign In as Demo User*. The account is created in the database on startup with onboarding answers, a risk
+> *Launch Demo Workspace*. The account is created in the database on startup with onboarding answers, a risk
 > profile, 2 chat threads and a saved portfolio.
+
+**Submission documents:** [project description](docs/PROJECT_DESCRIPTION.md) ·
+[how I used AI tools](docs/AI_TOOLS_SUMMARY.md) · [bonus: training proposal](docs/TRAINING_PROPOSAL.md)
 
 ### Moveo brief → where it is
 
@@ -23,12 +26,12 @@ enforced in the prompt and in code, and a **live red-team evaluator** proves it 
 |---|---|
 | Sign up with email, name, password; JWT login | `POST /api/auth/register` `{name, email, password}`, bcrypt hash, HS256 JWT · `AuthLandingView.jsx` |
 | Onboarding after first login, saved in the DB | `ProfileSetup.jsx` step 1: assets (multi), investor type (HODLer / Day / Swing / NFT), content types (multi) → `users.interested_assets`, `investor_type`, `content_types` |
-| Market News (CryptoPanic or static fallback) | Live news (CryptoCompare key or Cointelegraph + Decrypt RSS), **the user's coins first**; a static fallback list when every feed is down |
+| Market News (CryptoPanic or static fallback) | Live news (Cointelegraph, CoinDesk, Decrypt and Bitcoin Magazine RSS, plus CryptoCompare with a key), **the user's coins first**; a static fallback list when every feed is down |
 | Coin Prices (CoinGecko) | `/coins/markets` for the user's assets, with 7-day sparklines when "Charts" was chosen |
-| AI Insight of the Day (free LLM) | **OpenRouter free model** → rule-based (optional paid Claude backup). Generated **once per user per day** and stored in `daily_insights` |
+| AI Insight of the Day (free LLM) | **OpenRouter free model** → rule-based (optional paid Claude backup, off). Generated **once per user per day** and stored in `daily_insights` |
 | Fun Crypto Meme | `backend/memes.json`: templates + our captions, weighted toward the user's assets and investor type, never repeats on refresh, never one the user voted down |
 | Voting on each section, stored in the DB | `feedback_votes`: user, section, item, vote, **context snapshot** (preferences + what was shown), timestamps |
-| Free APIs and free-tier AI only | CoinGecko, RSS, alternative.me Fear & Greed, OpenRouter `:free`. (Claude is used only by the optional AI Advisor chat and as an insight fallback) |
+| Free APIs and free-tier AI only | CoinGecko, RSS, alternative.me Fear & Greed, OpenRouter `:free`. (A paid Claude backup exists but is off by default) |
 
 ```
  Sign In / Create Account ──▶ (new users) 3-step profile setup ──▶ workspace          JWT in localStorage
@@ -46,7 +49,7 @@ enforced in the prompt and in code, and a **live red-team evaluator** proves it 
 
 ## Run it
 
-Requirements: Python 3.11+, Node 20+, a Claude API key.
+Requirements: Python 3.11+, Node 20+, a free OpenRouter API key.
 
 ```bash
 # 1. Backend
@@ -54,7 +57,7 @@ cd backend
 python -m venv .venv
 .venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-copy .env.example .env            # then set ANTHROPIC_API_KEY (and JWT_SECRET) in .env
+copy .env.example .env            # then set OPENROUTER_API_KEY (and JWT_SECRET) in .env
 uvicorn main:app --reload --port 8000
 
 # 2. Frontend (second terminal)
@@ -81,7 +84,7 @@ http://localhost:8000.
 
 ```bash
 cd backend
-python -m pytest -q                        # 120 offline tests, no network, no API key, ~15 s
+python -m pytest -q                        # 153 offline tests, no network, no API key, under a minute
 ```
 
 ```powershell
@@ -222,7 +225,7 @@ passed in `<app_context>`. The model follows the hint for both the answer and th
 
 | Feature | Where | How it stays cheap and honest |
 |---|---|---|
-| **AI meme of the day** | `meme_ai.py`, `meme_templates.json` (26 blank templates, 6 mood tags: crash, fomo, crab_sideways, ath, neutral, degen), `GET/POST /api/memes/daily` | Top headline + Fear & Greed + the user's coin move -> structured JSON `{template_id, top_text, bottom_text, why_picked, source_headline}`. The model chooses only among 6 pre-filtered templates (a made-up id is rejected). Free model -> template caption fallback. Stored in `daily_memes` once per user per day. Votes use the normal Thompson-sampling path. |
+| **AI meme of the day** | `meme_ai.py`, `meme_templates.json` (40 blank templates, 6 mood tags: crash, fomo, crab_sideways, ath, neutral, degen), `GET/POST /api/memes/daily` | Top headline + Fear & Greed + the user's coin move -> structured JSON `{template_id, top_text, bottom_text, why_picked, source_headline}`. The model chooses only among up to 8 pre-filtered templates (4 from the catalog, up to 4 from imgflip's live top-100) (a made-up id is rejected). Free model -> template caption fallback. Stored in `daily_memes` once per user per day. Votes use the normal Thompson-sampling path. |
 | **"How I got this" traces** | `agent_trace.py`, `chat_messages.trace`, `daily_insights.trace`, `TracePanel.jsx` | Every chat answer, insight and AI meme carries `{model_used, tools_called[{name, latency_ms, status, summary}], total_latency_ms, estimated_cost_usd, cache_hit}`. Free / cached / rule answers cost $0.00; the Haiku estimate uses list prices. |
 | **Anomaly explainer + fact-checker** | `worker.py`, `news_aggregator.verify()`, agent tool `verify_news_claim` | A new Z-score anomaly is cross-checked against the 5 feeds. No matching news -> "No clear news catalyst found in the 5 feeds" with no model call; matching news -> a 2-sentence explanation (max 4 model calls a day). Written to Neon only when the anomaly is new. The fact-checker returns `confirmed` (2+ independent outlets), `mixed` (one outlet, or a denial) or `unverified_rumor`, counting outlets even when duplicate headlines were merged. |
 | **What-If stress test** | `quant.what_if()`, `POST /api/quant/stress-test`, `WhatIfCard.jsx` | 4 scenarios (BTC −30%, rate-hike shock, exchange collapse, altcoin winter) with different shocks per asset class (BTC, ETH, alts, meme coins, exchange tokens, stablecoins). Exact cents, worst-hit asset, estimated max drawdown. Uses the latest saved portfolio, or a $10,000 demo split. No LLM. |
@@ -275,7 +278,7 @@ is reported in `/api/system` and the rest still answer. Articles are normalized 
 parameters stripped) and by near-identical titles (`SequenceMatcher` ≥ 0.85). Sentiment is a transparent keyword
 score (the headline counts double, negations flip a word). It is free, instant and explainable, so the UI labels it a hint.
 
-**Meme engine (`meme_service.py` + `memes.json`).** 38 curated memes, every image URL checked, each tagged with
+**Meme engine (`meme_service.py` + `memes.json`).** 72 curated memes, every image URL checked, each tagged with
 investor types, market moods and coins. A pick weights my investor type, today's mood from the live Fear & Greed
 Index, my coins and my learned likes, explores 15% of the time, never repeats within a session (`exclude_ids`),
 never shows a meme I voted down, and returns `match_reason` (for example "Matched: Extreme Fear mood · HODLer"). A live
@@ -330,7 +333,7 @@ Guardrails are layered. The prompt asks for good behavior, and the code guarante
 | **Save the turn only when it completes** | The database never holds a question without an answer, and stays in sync with the agent's rollback |
 | **Tool steps and attachments stored as JSON** | Reloading a thread re-renders the same pills, allocation card and sources, not just the text |
 | **Language detected in code** | A small model sometimes answered in Hebrew but suggested follow-ups in English. A deterministic hint fixed it |
-| **Model: `claude-haiku-5-5`** (env `CLAUDE_MODEL`) | Cost: about $0.001 per turn with tools. `claude-sonnet-5-5` for deeper analysis, with no code change |
+| **Free OpenRouter models** (env `FREE_MODELS`) | The brief asks for free-tier AI. The price is a limit of 50 requests a day. `LLM_PROVIDER=claude` switches to Claude with no code change |
 | **News: CryptoCompare if keyed, RSS otherwise** | CryptoCompare now requires a key. The free RSS fallback keeps the same data shape |
 | **Static system prompt; context per message** | Prompt caching is a prefix match, so changing data (profile, mode, language) stays out of the system prompt |
 | **Quant math in its own pure module** | No I/O means it is fully testable against hand-computed values, and the REST endpoints and the Claude tools share one implementation |
