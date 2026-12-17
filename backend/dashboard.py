@@ -249,6 +249,10 @@ def rule_based_insight(prefs: Preferences, prices: dict[str, Any] | None, fear_g
     return " ".join(parts)
 
 
+# Last failure per insight provider, shown in /api/system (status code + message, never the key)
+PROVIDER_ERRORS: dict[str, str] = {}
+
+
 async def generate_insight(prefs: Preferences, prices: dict[str, Any] | None, news: dict[str, Any] | None,
                            fear_greed: Any | None) -> tuple[str, str]:
     """Free model first, then Claude Haiku, then rules. Returns (text, model label)."""
@@ -259,5 +263,9 @@ async def generate_insight(prefs: Preferences, prices: dict[str, Any] | None, ne
             if len(text) >= 40:
                 return text, model
         except Exception as exc:  # noqa: BLE001 - any provider failure falls through to the next
-            logger.info("insight provider %s failed: %s", provider.__name__, exc)
+            detail = str(exc)
+            if isinstance(exc, httpx.HTTPStatusError):  # e.g. 404 "no endpoints match your data policy"
+                detail = f"HTTP {exc.response.status_code}: {exc.response.text[:300]}"
+            PROVIDER_ERRORS[provider.__name__.lstrip("_")] = detail
+            logger.warning("insight provider %s failed: %s", provider.__name__, detail)
     return rule_based_insight(prefs, prices, fear_greed), "Rule-based (no AI provider reachable)"

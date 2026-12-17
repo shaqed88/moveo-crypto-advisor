@@ -246,6 +246,8 @@ async def system() -> dict:
     return {
         "model": agent.MODEL,
         "database": database.backend_name(),
+        "version": (os.getenv("RENDER_GIT_COMMIT") or "local")[:7],
+        "insight_provider_errors": dashboard.PROVIDER_ERRORS,
         "uptime_s": round(time.time() - STARTED_AT),
         "providers": tools.TELEMETRY,
         "cache_entries": len(tools._cache._data),
