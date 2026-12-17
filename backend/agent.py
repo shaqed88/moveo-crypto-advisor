@@ -32,6 +32,8 @@ from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 
 import anthropic
+
+import free_llm
 from pydantic import BaseModel, ValidationError
 
 import tools as market
@@ -56,6 +58,8 @@ logger = logging.getLogger("advisor.agent")
 # for tool calling + short analysis. Set CLAUDE_MODEL=claude-sonnet-5-5 in
 # .env for higher-quality answers (about 15-20x the cost).
 MODEL = os.getenv("CLAUDE_MODEL", "claude-haiku-5-5")
+# "openrouter" (default): free models through OpenRouter (free_llm.py). "claude": the Anthropic API.
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openrouter").strip().lower()
 MAX_TOOL_ROUNDS = 6  # safety net against an endless tool loop
 
 # Server-side refusal fallback: if a safety classifier declines a borderline
@@ -504,15 +508,34 @@ def default_followups(user_text: str) -> list[str]:
 # ---------------------------------------------------------------------------
 # The agent loop
 # ---------------------------------------------------------------------------
-_client: anthropic.AsyncAnthropic | None = None
+_client: Any = None
+_anthropic: anthropic.AsyncAnthropic | None = None
 
 
-def _get_client() -> anthropic.AsyncAnthropic:
+def _anthropic_client() -> anthropic.AsyncAnthropic:
     # Zero-arg client: reads ANTHROPIC_API_KEY (or an `ant auth login` profile).
+    global _anthropic
+    if _anthropic is None:
+        _anthropic = anthropic.AsyncAnthropic()
+    return _anthropic
+
+
+def _get_client() -> Any:
+    """The model client: free OpenRouter models by default, the Anthropic API with LLM_PROVIDER=claude.
+    Both expose the same calls, so the loop below does not care which one answers."""
     global _client
     if _client is None:
-        _client = anthropic.AsyncAnthropic()
+        _client = _anthropic_client() if LLM_PROVIDER == "claude" else free_llm.FreeClient()
     return _client
+
+
+def is_free(client: Any) -> bool:
+    return isinstance(client, free_llm.FreeClient)
+
+
+def model_label(client: Any = None) -> str:
+    """Human label for whoever answered: "OpenRouter · z-ai/glm-5.3:free (free)" or "Claude · claude-haiku-5-5"."""
+    return free_llm.label() if is_free(client if client is not None else _get_client()) else f"Claude · {MODEL}"
 
 
 def reply_language(text: str) -> str:
@@ -555,6 +578,7 @@ async def run_turn(session: Session, user_text: str, mode: AdvisorMode = "beginn
                 break
 
             filt = FollowupFilter()  # one per model response
+            round_start = len(turn_text)
             try:
                 async with client.beta.messages.stream(
                     model=MODEL,
@@ -577,16 +601,27 @@ async def run_turn(session: Session, user_text: str, mode: AdvisorMode = "beginn
                     yield {"type": "text", "text": rest}
                 followups = found or followups
                 json_retries = 0
+            except free_llm.FreeLLMError as exc:
+                # The free models could not serve this request (quota, outage). With CLAUDE_FALLBACK=1
+                # the same round is re-sent to Claude, but only if nothing was streamed yet.
+                if is_free(client) and free_llm.claude_fallback_on() and len(turn_text) == round_start:
+                    logger.warning("free models failed (%s): this turn falls back to Claude", exc)
+                    client = _anthropic_client()
+                    continue
+                raise
             except ValueError:
                 # Tool-input JSON the SDK could not parse at all (possible with
-                # eager input streaming). Re-issue the same request, bounded.
+                # eager input streaming, or a free model's malformed call). Re-issue, bounded.
                 json_retries += 1
                 if json_retries > 2:
                     raise
                 continue
 
             # Keep the whole assistant turn (text, thinking, tool_use blocks).
-            session.messages.append({"role": "assistant", "content": response.content})
+            content = response.content
+            if is_free(client):  # plain dicts, so a later Claude backup round can replay the history
+                content = [dict(vars(b)) for b in content]
+            session.messages.append({"role": "assistant", "content": content})
 
             if response.stop_reason == "refusal":
                 yield {"type": "text", "text": "\n\nI can't help with that request. "
@@ -633,6 +668,9 @@ async def run_turn(session: Session, user_text: str, mode: AdvisorMode = "beginn
         yield {"type": "followups", "items": followups or default_followups(user_text)}
         yield {"type": "done"}
 
+    except free_llm.FreeLLMError as exc:
+        rollback()
+        yield {"type": "error", "message": f"{exc} Please try again in a minute."}
     except anthropic.AuthenticationError:
         rollback()
         yield {"type": "error", "message": "The server's ANTHROPIC_API_KEY is invalid."}

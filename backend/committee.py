@@ -11,7 +11,7 @@ then a Chief Synthesizer writes a balanced verdict for this user.
 Design choices
 - The quant agent is deliberately NOT a model: risk numbers are computed (same engine as the
   Portfolio Simulator), so the debate is anchored in math the LLMs cannot change.
-- The LLM agents answer through structured output (a Pydantic schema), so the UI always gets
+- The LLM agents run on free OpenRouter models (free_llm.py) and answer through structured output (a Pydantic schema), so the UI always gets
   the same fields. Each agent has its own timeout; if a model is unavailable the agent falls
   back to a rule-based case built from the same data, labelled as such. The endpoint never fails
   because one agent did.
@@ -24,19 +24,21 @@ Design choices
 from __future__ import annotations
 
 import asyncio
+import os
 import logging
 import time
 from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
+import free_llm
 import news_aggregator
 import quant
 import tools
 
 logger = logging.getLogger("advisor.committee")
 
-AGENT_TIMEOUT_S = 25.0
+AGENT_TIMEOUT_S = float(os.getenv("COMMITTEE_AGENT_TIMEOUT_S", "45"))
 CACHE_TTL_S = 15 * 60
 WINDOW_DAYS = 90
 DISCLAIMER = ("Educational analysis, not financial advice. Crypto is highly volatile; never invest money "
@@ -192,14 +194,11 @@ def rule_verdict(data: dict[str, Any], bull: Case, bear: Case, profile: dict[str
 
 
 # --- LLM agents --------------------------------------------------------------------------
-async def _llm(system: str, user: str, schema: type[BaseModel]) -> BaseModel:
-    import os
-
-    if not os.getenv("ANTHROPIC_API_KEY"):
-        raise RuntimeError("no ANTHROPIC_API_KEY")
+async def _llm(system: str, user: str, schema: type[BaseModel], client: Any = None) -> BaseModel:
     import agent
 
-    resp = await agent._get_client().messages.parse(
+    client = client or agent._get_client()
+    resp = await client.messages.parse(
         model=agent.MODEL, max_tokens=1500, system=system,
         messages=[{"role": "user", "content": user}], output_format=schema)
     if resp.parsed_output is None:
@@ -208,14 +207,21 @@ async def _llm(system: str, user: str, schema: type[BaseModel]) -> BaseModel:
 
 
 async def _agent(name: str, system: str, user: str, schema, fallback) -> tuple[Any, str]:
+    """Free model -> (Claude, only with CLAUDE_FALLBACK=1) -> rule-based, labelled."""
+    import agent
+
     try:
         out = await asyncio.wait_for(_llm(system, user, schema), AGENT_TIMEOUT_S)
-        import agent
-
-        return out, f"Claude · {agent.MODEL}"
+        return out, agent.model_label()
     except Exception as exc:  # noqa: BLE001 - the committee still answers, with a labelled fallback
-        logger.warning("committee %s agent fell back to rules: %s", name, exc)
-        return fallback(), "Rule-based (model unavailable)"
+        logger.warning("committee %s agent: free model failed: %s", name, exc)
+    if free_llm.claude_fallback_on() and agent.is_free(agent._get_client()):
+        try:
+            out = await asyncio.wait_for(_llm(system, user, schema, agent._anthropic_client()), AGENT_TIMEOUT_S)
+            return out, f"Claude · {agent.MODEL} (paid backup)"
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("committee %s agent: Claude backup failed: %s", name, exc)
+    return fallback(), "Rule-based (AI model unavailable)"
 
 
 async def run(coin: str, profile: dict[str, Any]) -> dict[str, Any]:

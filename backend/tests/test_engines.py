@@ -235,7 +235,7 @@ def test_committee_uses_structured_llm_output_when_available(monkeypatch):
     monkeypatch.setattr(committee, "_llm", llm)
     committee._cache.clear()
     r = asyncio.run(committee.run("BTC", {"investor_type": "hodler"}))
-    assert r["bull"]["model"].startswith("Claude") and r["verdict"]["stance"] == "Balanced"
+    assert r["bull"]["model"].startswith("OpenRouter") and r["verdict"]["stance"] == "Balanced"
     committee._cache.clear()
 
 

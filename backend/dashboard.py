@@ -237,11 +237,13 @@ async def _openrouter(context: str) -> tuple[str, str]:
 
 
 async def _claude(context: str) -> tuple[str, str]:
-    if not os.getenv("ANTHROPIC_API_KEY"):
-        raise RuntimeError("no ANTHROPIC_API_KEY")
+    import free_llm
+
+    if not free_llm.claude_fallback_on():
+        raise RuntimeError("paid Claude backup is off (CLAUDE_FALLBACK=0): the app runs on free models only")
     import agent  # lazy: keeps this module importable without the chat agent
 
-    resp = await agent._get_client().messages.create(
+    resp = await agent._anthropic_client().messages.create(
         model=agent.MODEL, max_tokens=1500, system=INSIGHT_SYSTEM,
         messages=[{"role": "user", "content": context}], output_config={"effort": "low"},
     )

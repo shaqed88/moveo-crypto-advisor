@@ -1,0 +1,266 @@
+"""Free LLMs through OpenRouter, behind the same interface the agent already uses.
+
+The agent, the committee and the red-team audit were written against the Anthropic SDK
+(`client.beta.messages.stream`, `client.messages.parse`, `client.messages.create`). This module
+provides a client with those same three calls that sends the request to OpenRouter's free
+models instead, translating both ways:
+
+    Anthropic request  (system, messages with text / tool_use / tool_result blocks, tools)
+        -> OpenAI-style chat request (system message, tool_calls, role "tool" messages, functions)
+        -> streamed back and rebuilt as an Anthropic-style message (text + tool_use blocks, stop_reason)
+
+So every guardrail stays exactly as it was: the agent loop, the tool gate, the forced NFA footer and
+the follow-up filter do not know which provider answered.
+
+Which models: FREE_MODELS, a list OpenRouter tries in order ("models" fallback routing), all free
+and all able to call tools. Free models come and go, so the list is an env var.
+
+Limits to know (OpenRouter docs): free models allow 20 requests/minute and 50 requests/day per
+account, or 1000/day once the account has bought $10 of credits. Hitting a limit returns HTTP 429.
+
+Paid backup: with CLAUDE_FALLBACK=1 (and an ANTHROPIC_API_KEY), a request the free models cannot
+serve (429, outage, timeout) is sent to Claude Haiku instead. Off by default: the app is free.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import uuid
+from types import SimpleNamespace as NS
+from typing import Any
+
+import httpx
+
+logger = logging.getLogger("advisor.free_llm")
+
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+FREE_MODELS = [m.strip() for m in os.getenv(
+    "FREE_MODELS", "z-ai/glm-5.3:free,google/gemma-4-31b-it:free,nvidia/nemotron-3-ultra-550b-a55b:free"
+).split(",") if m.strip()]
+TIMEOUT_S = float(os.getenv("FREE_LLM_TIMEOUT_S", "60"))
+
+LAST_MODEL: dict[str, str] = {}  # which model really answered last, shown in labels and /api/system
+
+
+class FreeLLMError(Exception):
+    """The free models could not answer (status is the HTTP status when there was one)."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
+
+def label(model: str | None = None) -> str:
+    m = model or LAST_MODEL.get("model") or FREE_MODELS[0]
+    return f"OpenRouter · {m} (free)"
+
+
+def claude_fallback_on() -> bool:
+    return os.getenv("CLAUDE_FALLBACK", "0") == "1" and bool(os.getenv("ANTHROPIC_API_KEY"))
+
+
+# --- translation: Anthropic -> OpenAI ---------------------------------------------------
+def _get(block: Any, key: str, default: Any = None) -> Any:
+    return block.get(key, default) if isinstance(block, dict) else getattr(block, key, default)
+
+
+def _text_of(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    return "\n".join(_get(b, "text", "") for b in content or [] if _get(b, "type") == "text")
+
+
+def to_openai_messages(system: str | None, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = [{"role": "system", "content": system}] if system else []
+    for m in messages:
+        content = m["content"]
+        if m["role"] == "assistant":
+            if isinstance(content, str):
+                out.append({"role": "assistant", "content": content})
+                continue
+            text = "".join(_get(b, "text", "") for b in content if _get(b, "type") == "text")
+            calls = [{"id": _get(b, "id"), "type": "function",
+                      "function": {"name": _get(b, "name"), "arguments": json.dumps(_get(b, "input") or {})}}
+                     for b in content if _get(b, "type") == "tool_use"]
+            msg: dict[str, Any] = {"role": "assistant", "content": text or None}
+            if calls:
+                msg["tool_calls"] = calls
+            out.append(msg)
+            continue
+        if isinstance(content, str):
+            out.append({"role": "user", "content": content})
+            continue
+        # A user turn: tool results become "tool" messages (they must directly follow the call)
+        for b in content:
+            if _get(b, "type") == "tool_result":
+                result = _get(b, "content")
+                result = result if isinstance(result, str) else _text_of(result)
+                if _get(b, "is_error"):
+                    result = f"[tool error] {result}"
+                out.append({"role": "tool", "tool_call_id": _get(b, "tool_use_id"), "content": result})
+        text = _text_of(content)
+        if text:
+            out.append({"role": "user", "content": text})
+    return out
+
+
+def to_openai_tools(tools: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+    if not tools:
+        return None
+    return [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
+                                              "parameters": t["input_schema"]}} for t in tools]
+
+
+STOP_REASONS = {"tool_calls": "tool_use", "stop": "end_turn", "length": "max_tokens", "content_filter": "refusal"}
+
+
+def build_message(text: str, calls: dict[int, dict[str, str]], finish: str | None, model: str) -> NS:
+    """Rebuild an Anthropic-style message. Invalid tool-call JSON raises ValueError, which the
+    agent loop already treats as "retry this request"."""
+    content: list[NS] = [NS(type="text", text=text)] if text else []
+    for i in sorted(calls):
+        c = calls[i]
+        args = c.get("arguments") or "{}"
+        try:
+            parsed = json.loads(args)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"invalid tool arguments from {model}: {args[:120]}") from exc
+        content.append(NS(type="tool_use", id=c.get("id") or f"call_{uuid.uuid4().hex[:12]}",
+                          name=c.get("name", ""), input=parsed if isinstance(parsed, dict) else {}))
+    stop = "tool_use" if calls else STOP_REASONS.get(finish or "stop", "end_turn")
+    return NS(content=content, stop_reason=stop, model=model)
+
+
+# --- the client ---------------------------------------------------------------------
+def _body(kwargs: dict[str, Any], stream: bool) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "models": FREE_MODELS[:3],
+        "messages": to_openai_messages(kwargs.get("system"), kwargs["messages"]),
+        "max_tokens": min(int(kwargs.get("max_tokens", 4000)), 8000),
+        "reasoning": {"effort": "low", "exclude": True},
+        "stream": stream,
+    }
+    if tools := to_openai_tools(kwargs.get("tools")):
+        body["tools"] = tools
+    return body
+
+
+def _headers() -> dict[str, str]:
+    key = os.getenv("OPENROUTER_API_KEY")
+    if not key:
+        raise FreeLLMError("The server has no OPENROUTER_API_KEY.", 401)
+    return {"Authorization": f"Bearer {key}", "X-Title": "CryptoAdvisor AI"}
+
+
+def _raise_for(resp: httpx.Response, body_text: str) -> None:
+    if resp.status_code == 429:
+        raise FreeLLMError("The free AI models are busy or today's free quota is used up (HTTP 429).", 429)
+    if resp.status_code >= 400:
+        raise FreeLLMError(f"Free AI model error (HTTP {resp.status_code}): {body_text[:200]}", resp.status_code)
+
+
+class _Stream:
+    """`async with client.beta.messages.stream(...) as s: async for ev in s: ...; await s.get_final_message()`"""
+
+    def __init__(self, kwargs: dict[str, Any]):
+        self.kwargs = kwargs
+        self.text, self.calls, self.finish, self.model = "", {}, None, FREE_MODELS[0]
+        self._client: httpx.AsyncClient | None = None
+        self._resp: httpx.Response | None = None
+
+    async def __aenter__(self):
+        self._client = httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_S, connect=10))
+        req = self._client.build_request("POST", OPENROUTER_URL, headers=_headers(), json=_body(self.kwargs, True))
+        self._resp = await self._client.send(req, stream=True)
+        if self._resp.status_code >= 400:
+            text = (await self._resp.aread()).decode("utf-8", "replace")
+            await self.__aexit__()
+            _raise_for(self._resp, text)
+        return self
+
+    async def __aexit__(self, *exc):
+        if self._resp is not None:
+            await self._resp.aclose()
+        if self._client is not None:
+            await self._client.aclose()
+        return False
+
+    def __aiter__(self):
+        return self._events()
+
+    async def _events(self):
+        async for line in self._resp.aiter_lines():
+            if not line.startswith("data: "):
+                continue  # ": OPENROUTER PROCESSING" keep-alive comments
+            data = line[6:].strip()
+            if data == "[DONE]":
+                break
+            chunk = json.loads(data)
+            if err := chunk.get("error"):
+                raise FreeLLMError(f"Free AI model error: {err.get('message', err)}"[:240], err.get("code"))
+            self.model = chunk.get("model") or self.model
+            for choice in chunk.get("choices") or []:
+                delta = choice.get("delta") or {}
+                if piece := delta.get("content"):
+                    self.text += piece
+                    yield NS(type="text", text=piece)
+                for tc in delta.get("tool_calls") or []:
+                    slot = self.calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "arguments": ""})
+                    slot["id"] = tc.get("id") or slot["id"]
+                    fn = tc.get("function") or {}
+                    slot["name"] = fn.get("name") or slot["name"]
+                    slot["arguments"] += fn.get("arguments") or ""
+                self.finish = choice.get("finish_reason") or self.finish
+
+    async def get_final_message(self) -> NS:
+        LAST_MODEL["model"] = self.model
+        return build_message(self.text, self.calls, self.finish, self.model)
+
+
+def extract_json(text: str) -> str:
+    """The JSON object in a reply that may be wrapped in ```json fences or a sentence."""
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+    start, end = text.find("{"), text.rfind("}")
+    return text[start:end + 1] if start != -1 and end > start else text
+
+
+class _Messages:
+    def stream(self, **kwargs: Any) -> _Stream:
+        return _Stream(kwargs)
+
+    async def create(self, **kwargs: Any) -> NS:
+        async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+            resp = await client.post(OPENROUTER_URL, headers=_headers(), json=_body(kwargs, False))
+        _raise_for(resp, resp.text)
+        data = resp.json()
+        if data.get("error"):
+            raise FreeLLMError(f"Free AI model error: {data['error'].get('message')}"[:240])
+        choice = data["choices"][0]
+        msg = choice.get("message") or {}
+        model = data.get("model") or FREE_MODELS[0]
+        LAST_MODEL["model"] = model
+        calls = {i: {"id": c.get("id", ""), "name": c["function"]["name"], "arguments": c["function"].get("arguments", "")}
+                 for i, c in enumerate(msg.get("tool_calls") or [])}
+        return build_message(msg.get("content") or "", calls, choice.get("finish_reason"), model)
+
+    async def parse(self, *, output_format: Any, **kwargs: Any) -> NS:
+        """Structured output: the schema goes in the prompt and in response_format, and the reply
+        is validated with Pydantic. A reply that does not validate raises, so callers fall back."""
+        schema = json.dumps(output_format.model_json_schema())
+        system = (kwargs.get("system") or "") + (
+            f"\n\nReply with ONE JSON object only, no prose and no code fences, matching this JSON schema:\n{schema}")
+        msg = await self.create(**{**kwargs, "system": system})
+        text = "".join(b.text for b in msg.content if b.type == "text")
+        return NS(parsed_output=output_format.model_validate_json(extract_json(text)), stop_reason=msg.stop_reason,
+                  model=msg.model)
+
+
+class FreeClient:
+    """Drop-in for the parts of anthropic.AsyncAnthropic this app uses."""
+
+    def __init__(self) -> None:
+        self.messages = _Messages()
+        self.beta = NS(messages=self.messages)

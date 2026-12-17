@@ -281,7 +281,7 @@ def health() -> dict:
     """Liveness only. Render's health check and the keepalive cron call this often, and
     touching the database here would keep Neon's free compute from ever suspending
     (it has a monthly compute-hour cap). Neon wakes in well under a second when needed."""
-    return {"ok": True, "model": agent.MODEL, "database": database.backend_name()}
+    return {"ok": True, "model": agent.model_label(), "database": database.backend_name()}
 
 
 @app.get("/api/health/db")
@@ -313,7 +313,10 @@ async def system() -> dict:
     samples = list(CHAT_LATENCY)
     first = [f for f, _ in samples if f is not None]
     return {
-        "model": agent.MODEL,
+        "model": agent.model_label(),
+        "llm_provider": "OpenRouter free models" if agent.LLM_PROVIDER != "claude" else "Anthropic API",
+        "free_models": __import__("free_llm").FREE_MODELS,
+        "claude_fallback": __import__("free_llm").claude_fallback_on(),
         "database": database.backend_name(),
         "version": (os.getenv("RENDER_GIT_COMMIT") or "local")[:7],
         "insight_provider_errors": dashboard.PROVIDER_ERRORS,
