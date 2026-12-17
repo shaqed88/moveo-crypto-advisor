@@ -24,8 +24,10 @@ serve (429, outage, timeout) is sent to Claude Haiku instead. Off by default: th
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import time
 import os
 import re
 import uuid
@@ -41,6 +43,7 @@ FREE_MODELS = [m.strip() for m in os.getenv(
     "FREE_MODELS", "z-ai/glm-5.3:free,google/gemma-4-31b-it:free,nvidia/nemotron-3-ultra-550b-a55b:free"
 ).split(",") if m.strip()]
 TIMEOUT_S = float(os.getenv("FREE_LLM_TIMEOUT_S", "60"))
+RETRY_429_S = float(os.getenv("FREE_LLM_RETRY_S", "4"))
 
 LAST_MODEL: dict[str, str] = {}  # which model really answered last, shown in labels and /api/system
 
@@ -157,6 +160,7 @@ def _headers() -> dict[str, str]:
 
 def _raise_for(resp: httpx.Response, body_text: str) -> None:
     if resp.status_code == 429:
+        logger.warning("OpenRouter 429: %s", body_text[:300])
         raise FreeLLMError("The free AI models are busy or today's free quota is used up (HTTP 429).", 429)
     if resp.status_code >= 400:
         raise FreeLLMError(f"Free AI model error (HTTP {resp.status_code}): {body_text[:200]}", resp.status_code)
@@ -173,8 +177,13 @@ class _Stream:
 
     async def __aenter__(self):
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_S, connect=10))
-        req = self._client.build_request("POST", OPENROUTER_URL, headers=_headers(), json=_body(self.kwargs, True))
-        self._resp = await self._client.send(req, stream=True)
+        for attempt in range(2):
+            req = self._client.build_request("POST", OPENROUTER_URL, headers=_headers(), json=_body(self.kwargs, True))
+            self._resp = await self._client.send(req, stream=True)
+            if self._resp.status_code != 429 or attempt:
+                break
+            await self._resp.aclose()
+            await asyncio.sleep(RETRY_429_S)
         if self._resp.status_code >= 400:
             text = (await self._resp.aread()).decode("utf-8", "replace")
             await self.__aexit__()
@@ -233,7 +242,11 @@ class _Messages:
 
     async def create(self, **kwargs: Any) -> NS:
         async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
-            resp = await client.post(OPENROUTER_URL, headers=_headers(), json=_body(kwargs, False))
+            for attempt in range(2):
+                resp = await client.post(OPENROUTER_URL, headers=_headers(), json=_body(kwargs, False))
+                if resp.status_code != 429 or attempt:
+                    break
+                await asyncio.sleep(RETRY_429_S)
         _raise_for(resp, resp.text)
         data = resp.json()
         if data.get("error"):
@@ -264,3 +277,25 @@ class FreeClient:
     def __init__(self) -> None:
         self.messages = _Messages()
         self.beta = NS(messages=self.messages)
+
+
+_quota: dict[str, Any] = {"at": 0.0, "data": None}
+
+
+async def quota() -> dict[str, Any] | None:
+    """The account's free-model counter (used / limit / remaining today), cached for a minute."""
+    if time.monotonic() - _quota["at"] < 60 and _quota["data"] is not None:
+        return _quota["data"]
+    key = os.getenv("OPENROUTER_API_KEY")
+    if not key:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            resp = await client.get("https://openrouter.ai/api/v1/key", headers={"Authorization": f"Bearer {key}"})
+        d = resp.json().get("data") or {}
+        _quota["data"] = {"free_model_daily_requests": d.get("free_model_daily_requests"),
+                          "is_free_tier": d.get("is_free_tier")}
+        _quota["at"] = time.monotonic()
+    except Exception as exc:  # noqa: BLE001 - diagnostics only
+        return {"error": str(exc)[:120]}
+    return _quota["data"]

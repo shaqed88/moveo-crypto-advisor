@@ -63,6 +63,7 @@ def _patch_http(monkeypatch, handler):
         kw.pop("transport", None)
         return real(*a, transport=httpx.MockTransport(handler), **kw)
     monkeypatch.setattr(free_llm.httpx, "AsyncClient", make)
+    monkeypatch.setattr(free_llm, "RETRY_429_S", 0)
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
 
 

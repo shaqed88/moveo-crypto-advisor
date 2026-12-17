@@ -317,6 +317,7 @@ async def system() -> dict:
         "llm_provider": "OpenRouter free models" if agent.LLM_PROVIDER != "claude" else "Anthropic API",
         "free_models": __import__("free_llm").FREE_MODELS,
         "claude_fallback": __import__("free_llm").claude_fallback_on(),
+        "free_quota": await __import__("free_llm").quota(),
         "database": database.backend_name(),
         "version": (os.getenv("RENDER_GIT_COMMIT") or "local")[:7],
         "insight_provider_errors": dashboard.PROVIDER_ERRORS,
