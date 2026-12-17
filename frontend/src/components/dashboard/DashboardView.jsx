@@ -1,6 +1,6 @@
 import TracePanel from "../TracePanel";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getAffinity, getAnomalies, getDailyMeme, getDashboard, getInsight, getMeme, sendVote } from "../../api";
+import { getAffinity, getAnomalies, getDailyMeme, getDashboard, getInsight, getMeme, remixMeme, sendVote } from "../../api";
 import { changeClass, formatPct, formatUsd, timeAgo } from "../../format";
 import { CONTENT_TYPES, investorLabel } from "../../profile";
 import Icon from "../Icon";
@@ -221,6 +221,21 @@ export default function DashboardView({ user, onAsk }) {
     };
   }, []);
 
+  const [remixing, setRemixing] = useState(null); // tone being generated
+  const remix = async (tone) => {
+    if (!meme || remixing) return;
+    const templateId = meme.template_id || `lib:${meme.id}`;
+    setRemixing(tone);
+    try {
+      setMeme(await remixMeme(templateId, tone, meme.top, meme.bottom));
+      browsedMemes.current = true;
+    } catch {
+      /* keep the current meme */
+    } finally {
+      setRemixing(null);
+    }
+  };
+
   const nextMeme = async () => {
     browsedMemes.current = true;
     try {
@@ -281,6 +296,11 @@ export default function DashboardView({ user, onAsk }) {
                 {meme.ai_generated ? "✨ AI meme of the day" : "Meme of the day"}
               </span>
             )}
+            {meme?.remixed && (
+              <span className="rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-accent">
+                Remix · {meme.tone}{meme.ai_generated ? "" : " (template)"}
+              </span>
+            )}
             {meme?.match_reason && (
               <p className="rounded-full border border-accent-2/40 bg-accent-2/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200">
                 {meme.match_reason}
@@ -295,7 +315,18 @@ export default function DashboardView({ user, onAsk }) {
               Inspired by: <span className="text-slate-400">“{meme.source_headline}”</span>
             </p>
           )}
-          {meme?.id?.startsWith("ai-") && <TracePanel trace={meme.trace} className="self-center" />}
+          {(meme?.id?.startsWith("ai-") || meme?.remixed) && <TracePanel trace={meme.trace} className="self-center" />}
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5" aria-label="Remix this meme">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">Remix</span>
+            {[["analyst", "🤓 Analyst"], ["degen", "🦍 More degen"], ["sarcastic", "😏 Sarcastic"]].map(([tone, label]) => (
+              <button key={tone} onClick={() => remix(tone)} disabled={!!remixing}
+                aria-pressed={meme?.tone === tone}
+                className={`rounded-full border px-2.5 py-1 text-[11px] transition disabled:opacity-50 ${
+                  meme?.tone === tone ? "border-accent/60 bg-accent/15 text-white" : "border-line text-slate-300 hover:border-accent/50 hover:text-white"}`}>
+                {remixing === tone ? "Remixing…" : label}
+              </button>
+            ))}
+          </div>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {aiMeme && meme?.id !== aiMeme.id && (
               <button onClick={() => setMeme(aiMeme)} className="inline-flex items-center gap-1.5 rounded-lg border border-up/40 bg-up/10 px-3 py-2 text-xs font-medium text-up hover:bg-up/20">
@@ -387,7 +418,8 @@ export default function DashboardView({ user, onAsk }) {
       itemId = meme.id;
       item = { template: meme.template, top: meme.top, bottom: meme.bottom, coins: meme.coins,
         investor_types: meme.investor_types, market_mood: meme.market_mood, moods: meme.moods,
-        template_id: meme.template_id, ai_generated: !!meme.ai_generated, source_headline: meme.source_headline };
+        template_id: meme.template_id, ai_generated: !!meme.ai_generated, source_headline: meme.source_headline,
+        tone: meme.tone || null };
     } else return null;
     return <VoteButtons label={s.title} value={votes[voteKey(s.id, itemId)]} onVote={(v) => vote(s.id, itemId, v, item)} />;
   };

@@ -80,6 +80,14 @@ class CommitteeIn(BaseModel):
     coin: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9 ._-]+$")
 
 
+class RemixIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    template_id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9:_-]+$")
+    tone: Literal["analyst", "degen", "sarcastic"] = "degen"
+    top_text: str = Field(default="", max_length=120)
+    bottom_text: str = Field(default="", max_length=120)
+
+
 class StressTestIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     scenario_id: Literal["btc_drop_30", "rate_hike_shock", "exchange_collapse", "altcoin_winter"]

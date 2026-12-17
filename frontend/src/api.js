@@ -65,6 +65,8 @@ export const getAffinity = () => request("/api/dashboard/affinity");
 // Deep Committee Analysis: Bull vs Bear vs Quant + a verdict for my profile
 export const runCommittee = (coin) => request("/api/advisor/committee", { method: "POST", body: { coin } });
 export const getDailyMeme = () => request("/api/memes/daily");
+export const remixMeme = (templateId, tone, top, bottom) =>
+  request("/api/memes/remix", { method: "POST", body: { template_id: templateId, tone, top_text: top || "", bottom_text: bottom || "" } });
 export const runStressTest = (scenarioId) =>
   request("/api/quant/stress-test", { method: "POST", body: { scenario_id: scenarioId } });
 // vote: 1 = 👍, -1 = 👎, 0 = remove. item = what was shown (stored with the vote for training).
@@ -155,3 +157,19 @@ export const runGuardrailAudit = (onEvent, signal) => postStream("/api/guardrail
  */
 export const streamChat = ({ sessionId, message, mode }, onEvent, signal) =>
   postStream("/api/chat", { session_id: sessionId || null, message, mode }, onEvent, signal);
+
+// --- System tab: Live Architecture Pulse + the CoinGecko 429 drill ----------------------
+// Raw fetch (not request()) so the proxy's timing headers can be read.
+export async function getPulse(checkDb = false) {
+  const t0 = performance.now();
+  const res = await fetch(`/api/system/pulse${checkDb ? "?check_db=true" : ""}`);
+  const rtt = Math.round(performance.now() - t0);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  const upstream = Number(res.headers.get("x-proxy-upstream-ms"));
+  return { ...data, rtt_ms: rtt, upstream_ms: Number.isFinite(upstream) && res.headers.has("x-proxy-upstream-ms") ? upstream : null,
+           edge: res.headers.get("x-edge-colo") };
+}
+export const getPriceProbe = () => request("/api/system/price-probe", { auth: false });
+export const startDrill429 = () => request("/api/system/simulate-429", { method: "POST" });
+export const stopDrill429 = () => request("/api/system/simulate-429", { method: "DELETE" });

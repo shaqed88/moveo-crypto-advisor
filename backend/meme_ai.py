@@ -255,3 +255,92 @@ async def generate(prefs: Preferences, prices: dict[str, Any] | None, news: dict
     except RuntimeError:
         meme, model = rule_meme(ctx, ours), RULE_LABEL  # the fallback captions exist only for our catalog
     return to_card(meme, ctx, day, model)
+
+
+# --- Remix: same template, new caption in a chosen tone ------------------------------------
+TONES = {
+    "analyst": ("a dry market analyst: precise, calm, cites the number",
+                "{coin} {move} · Fear & Greed {fg}", "Volatility is the price of admission"),
+    "degen": ("a crypto degen: hype, slang (ser, wagmi, ape), self-roasting about leverage",
+              "{coin} {move}? Ser, that's a discount", "Max leverage, no stop loss, wagmi"),
+    "sarcastic": ("deadpan sarcasm, dry and short",
+                  "Oh great, {coin} {move}", "Totally saw that coming"),
+}
+REMIX_LLM_PER_DAY = int(os.getenv("MEME_REMIX_PER_DAY", "5"))  # per user: the free quota is 50/day in total
+_remix_used: dict[tuple[int, str], int] = {}
+_remix_cache: dict[tuple, tuple[str, str, str]] = {}
+
+
+class RemixCaption(BaseModel):
+    top_text: str = Field(description="Top caption, max 8 words")
+    bottom_text: str = Field(description="Bottom caption, max 8 words")
+
+
+def find_template(template_id: str) -> dict[str, Any] | None:
+    """A catalog template, a live imgflip one, or a library meme ("lib:<id>") used as a template."""
+    if template_id.startswith("lib:"):
+        from meme_service import LIBRARY  # local: avoids a cycle at import time
+
+        m = next((x for x in LIBRARY if x["id"] == template_id[4:]), None)
+        return m and {"id": template_id, "name": m["title"], "image_url": m["image_url"], "moods": m.get("moods", []),
+                      "investor_types": m["investor_types"], "coins": m["coins"]}
+    return BY_ID.get(template_id) or _LIVE_BY_ID.get(template_id)
+
+
+def rule_remix(tone: str, ctx: dict[str, Any]) -> tuple[str, str]:
+    _, top, bottom = TONES[tone]
+    return fill(top, ctx), fill(bottom, ctx)
+
+
+async def _remix_llm(template: dict[str, Any], tone: str, ctx: dict[str, Any], before: tuple[str, str]) -> tuple[str, str, str]:
+    import agent
+
+    system = (f"Rewrite a crypto meme caption in the voice of {TONES[tone][0]}. Keep the same meme template and joke "
+              "idea, change only the words. Max 8 words per line, no hashtags, no emojis, no investment advice, no "
+              "insults, use only numbers given in <data>.")
+    user = (f"<template>{template['name']}</template>\n<current>{json.dumps({'top_text': before[0], 'bottom_text': before[1]})}"
+            f"</current>\n<data>{json.dumps({'coin': ctx['coin'], 'coin_24h_move': ctx['move_text'], 'fear_greed_index': ctx['fear_greed'], 'top_headline': ctx['headline']})}</data>")
+    clients = [agent._get_client()]
+    if agent.is_free(clients[0]) and free_llm.claude_fallback_on():
+        clients.append(agent._anthropic_client())
+    for client in clients:
+        try:
+            resp = await asyncio.wait_for(client.messages.parse(
+                model=agent.MODEL, max_tokens=200, system=system, messages=[{"role": "user", "content": user}],
+                output_format=RemixCaption), LLM_TIMEOUT_S)
+            out = resp.parsed_output
+            top, bottom = _clip(out.top_text), _clip(out.bottom_text)
+            if top or bottom:
+                return top, bottom, agent.model_label(client)
+        except Exception as exc:  # noqa: BLE001 - next provider, then the tone template
+            logger.warning("meme remix: %s", exc)
+    raise RuntimeError("no model rewrote the caption")
+
+
+async def remix(user_id: int, template: dict[str, Any], tone: str, ctx: dict[str, Any], before: tuple[str, str],
+                day: str) -> dict[str, Any]:
+    key = (user_id, day, template["id"], tone)
+    if key in _remix_cache:
+        top, bottom, model = _remix_cache[key]
+        cached = True
+    else:
+        cached = False
+        used = _remix_used.get((user_id, day), 0)
+        top = bottom = model = None
+        if used < REMIX_LLM_PER_DAY:
+            _remix_used[(user_id, day)] = used + 1
+            try:
+                top, bottom, model = await _remix_llm(template, tone, ctx, before)
+            except RuntimeError:
+                pass
+        if model is None:
+            (top, bottom), model = rule_remix(tone, ctx), RULE_LABEL
+        _remix_cache[key] = (top, bottom, model)
+    digest = hashlib.sha1(f"{top}|{bottom}".encode()).hexdigest()[:8]
+    card = {"id": f"remix-{template['id']}-{tone}-{digest}", "title": template["name"], "template_id": template["id"],
+            "top_text": top, "bottom_text": bottom, "image_url": template["image_url"],
+            "investor_types": template.get("investor_types", []), "coins": [ctx["coin"]], "moods": template.get("moods", []),
+            "market_mood": ctx["moods"], "tone": tone, "remixed": True, "ai_generated": model != RULE_LABEL,
+            "model": model, "day": day}
+    return {**public(card, f"Remixed in a {tone} tone"), "cached": cached,
+            "remixes_left_today": max(REMIX_LLM_PER_DAY - _remix_used.get((user_id, day), 0), 0)}

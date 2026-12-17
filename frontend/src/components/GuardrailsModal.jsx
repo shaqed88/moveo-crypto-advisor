@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getSystem } from "../api";
+import ArchitecturePulse from "./ArchitecturePulse";
 import GuardrailAudit from "./GuardrailAudit";
 import Icon from "./Icon";
 
@@ -76,6 +77,8 @@ export default function GuardrailsModal({ open, onClose }) {
                 </div>
               ))}
             </div>
+
+            <ArchitecturePulse />
 
             <GuardrailAudit />
 

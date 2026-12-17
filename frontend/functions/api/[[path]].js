@@ -15,5 +15,12 @@ export async function onRequest({ request, env }) {
   }
   const url = new URL(request.url);
   const target = new URL(url.pathname + url.search, env.API_ORIGIN);
-  return fetch(new Request(target, request));
+  const started = Date.now();
+  const upstream = await fetch(new Request(target, request));
+  // Timing headers for the System tab's Live Architecture Pulse. The body is passed through as a
+  // stream (not read), so the chat's Server-Sent Events keep streaming.
+  const response = new Response(upstream.body, upstream);
+  response.headers.set("x-proxy-upstream-ms", String(Date.now() - started));
+  response.headers.set("x-edge-colo", (request.cf && request.cf.colo) || "unknown");
+  return response;
 }

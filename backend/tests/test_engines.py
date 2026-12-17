@@ -5,6 +5,9 @@ No network and no model calls: sources and providers are replaced with fakes.
 
 import asyncio
 import json
+import time
+
+import httpx
 import random
 import uuid
 
@@ -698,3 +701,132 @@ def test_generate_offers_live_templates_and_survives_imgflip_down(monkeypatch):
     monkeypatch.setattr(meme_ai, "_llm", no_model)
     card = asyncio.run(meme_ai.generate(PREFS, PRICES, NEWS, FG, "2026-12-17"))
     assert card["template_id"] in meme_ai.BY_ID and "{" not in card["top_text"]  # catalog + fallback caption
+
+
+# =============================================================================
+# imgflip unreachable, meme remix, simulate-429 drill, pulse
+# =============================================================================
+def test_imgflip_unreachable_falls_back_to_catalog(monkeypatch):
+    import httpx as _httpx
+
+    class Boom:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *e):
+            return False
+
+        async def get(self, *a, **k):
+            raise _httpx.ConnectTimeout("imgflip down")
+    monkeypatch.setattr(meme_ai.httpx, "AsyncClient", Boom)
+    monkeypatch.setitem(meme_ai._live, "items", [])
+    monkeypatch.setitem(meme_ai._live, "at", 0.0)
+    assert asyncio.run(meme_ai.live_templates()) == [] and "imgflip down" in meme_ai._live["error"]
+
+
+def _ctx():
+    return meme_ai.context(PREFS, PRICES, NEWS, FG)
+
+
+def test_remix_tones_rule_fallback_and_daily_cap(monkeypatch):
+    calls = []
+
+    async def llm(template, tone, ctx, before):
+        calls.append(tone)
+        if tone == "sarcastic":
+            raise RuntimeError("quota")
+        return f"{tone} top", f"{tone} bottom", "OpenRouter · m:free (free)"
+    monkeypatch.setattr(meme_ai, "_remix_llm", llm)
+    monkeypatch.setattr(meme_ai, "REMIX_LLM_PER_DAY", 2)
+    meme_ai._remix_used.clear(); meme_ai._remix_cache.clear()
+    t = meme_ai.find_template("this-is-fine")
+    a = asyncio.run(meme_ai.remix(7, t, "degen", _ctx(), ("x", "y"), "d1"))
+    assert a["top_text"] == "degen top" and a["template_id"] == "this-is-fine" and a["image_url"] == t["image_url"]
+    assert a["tone"] == "degen" and a["ai_generated"] and a["remixes_left_today"] == 1
+    again = asyncio.run(meme_ai.remix(7, t, "degen", _ctx(), ("x", "y"), "d1"))
+    assert again["cached"] and again["id"] == a["id"] and calls == ["degen"]  # repeat costs nothing
+    s = asyncio.run(meme_ai.remix(7, t, "sarcastic", _ctx(), ("x", "y"), "d1"))  # model fails -> tone template
+    assert s["model"] == meme_ai.RULE_LABEL and s["top_text"].startswith("Oh great, SOL") and not s["ai_generated"]
+    n = asyncio.run(meme_ai.remix(7, t, "analyst", _ctx(), ("x", "y"), "d1"))  # daily cap reached: no model call
+    assert calls == ["degen", "sarcastic"] and n["model"] == meme_ai.RULE_LABEL and "Fear & Greed 18" in n["top_text"]
+    assert {"top", "bottom", "image", "match_reason"} <= set(n)  # same card shape as other memes
+
+
+def test_remix_endpoint_validation_library_template_and_votes(client, monkeypatch):
+    h = _login(client)
+
+    async def llm(template, tone, ctx, before):
+        raise RuntimeError("offline")
+    monkeypatch.setattr(meme_ai, "_remix_llm", llm)
+    r = client.post("/api/memes/remix", json={"template_id": "lib:hodl-success", "tone": "analyst",
+                                               "top_text": "a", "bottom_text": "b"}, headers=h)
+    assert r.status_code == 200 and r.json()["title"] == "Success Kid" and r.json()["trace"]["model_used"] == "rule-fallback"
+    m = r.json()
+    v = client.post("/api/dashboard/vote", json={"section": "meme", "item_id": m["id"], "vote": 1,
+                                                 "item": {"top": m["top"], "bottom": m["bottom"], "tone": m["tone"],
+                                                          "coins": m["coins"]}}, headers=h)
+    assert v.status_code == 200
+    assert client.post("/api/memes/remix", json={"template_id": "nope", "tone": "degen"}, headers=h).status_code == 404
+    assert client.post("/api/memes/remix", json={"template_id": "this-is-fine", "tone": "angry"}, headers=h).status_code == 422
+    assert client.post("/api/memes/remix", json={"template_id": "this-is-fine", "x": 1}, headers=h).status_code == 422
+    assert client.post("/api/memes/remix", json={"template_id": "this-is-fine"}).status_code == 401
+
+
+def test_simulated_429_serves_stale_cache_then_expires(monkeypatch):
+    tools._cache.clear(); tools.reset_simulated_429()
+    url, params = f"{tools.COINGECKO_BASE}/simple/price", {"ids": "bitcoin", "vs_currencies": "usd"}
+    hits = []
+
+    class Client:
+        async def get(self, u, params=None, headers=None):
+            hits.append(u)
+            return httpx.Response(200, json={"bitcoin": {"usd": 45000}}, request=httpx.Request("GET", u))
+    monkeypatch.setattr(tools, "_get_client", lambda: Client())
+    assert asyncio.run(tools._fetch(url, params, 60))["bitcoin"]["usd"] == 45000 and len(hits) == 1
+    assert tools.simulate_429(500) == pytest.approx(60, abs=1)  # capped at 60 s
+    tools._cache._data[f"{url}?{sorted(params.items())}"] = (time.monotonic() - 999, {"bitcoin": {"usd": 45000}})
+    assert asyncio.run(tools._fetch(url, params, 60))["bitcoin"]["usd"] == 45000  # stale, not invented
+    assert len(hits) == 1 and tools.TELEMETRY[tools.COINGECKO_HOST]["last_error"].endswith("(simulated drill)")
+    with pytest.raises(tools.MarketDataError):  # nothing cached for this one: an honest error, never a guess
+        asyncio.run(tools._fetch(url, {"ids": "solana", "vs_currencies": "usd"}, 60))
+    tools.SIMULATED_429[tools.COINGECKO_HOST] = time.monotonic() - 1  # time runs out
+    assert tools.simulated_429_left() == 0 and tools.COINGECKO_HOST not in tools.SIMULATED_429
+    asyncio.run(tools._fetch(url, params, 60))
+    assert len(hits) == 2  # back to the real provider by itself
+    tools._cache.clear()
+
+
+def test_drill_endpoints_permissions_probe_and_pulse(client, monkeypatch):
+    async def fake_fetch(url, params, ttl, headers=None, as_json=True):
+        if tools.simulated_429_left() > 0:
+            return {"bitcoin": {"usd": 44000}}
+        return {"bitcoin": {"usd": 44000}}
+    h = _login(client)
+    assert client.post("/api/system/simulate-429", headers=h).status_code == 403  # a normal user cannot
+    monkeypatch.setattr(main, "_may_drill", lambda user: True)
+    monkeypatch.setattr(tools, "_fetch", fake_fetch)
+    monkeypatch.setattr(tools, "cache_age", lambda url, params: 5.0)
+    r = client.post("/api/system/simulate-429", headers=h).json()
+    assert r["active"] and 0 < r["seconds_left"] <= 60
+    probe = client.get("/api/system/price-probe").json()
+    assert probe["stale"] is True and probe["price_usd"] == 44000 and "stale" in probe["source"]
+    pulse = client.get("/api/system/pulse").json()
+    ids = [c["id"] for c in pulse["components"]]
+    assert ids == ["cloudflare_proxy", "render_api", "database", "coingecko_cache", "news_feeds", "llm_router"]
+    cg = next(c for c in pulse["components"] if c["id"] == "coingecko_cache")
+    assert cg["status"] == "degraded" and pulse["simulation"]["active"]
+    assert client.delete("/api/system/simulate-429", headers=h).json()["active"] is False
+    assert client.get("/api/system/price-probe").json()["stale"] is False
+    assert client.post("/api/system/simulate-429").status_code == 401
+
+
+def test_pulse_does_not_touch_db_unless_asked(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(main, "_check_db_session", lambda: calls.append(1))
+    client.get("/api/system/pulse")
+    assert calls == []
+    client.get("/api/system/pulse?check_db=true")
+    assert calls == [1]

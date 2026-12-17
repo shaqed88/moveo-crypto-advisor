@@ -79,6 +79,39 @@ class TTLCache:
     def clear(self) -> None:
         self._data.clear()
 
+    def age(self, key: str) -> float | None:
+        """Seconds since the value was stored (None: never cached)."""
+        hit = self._data.get(key)
+        return time.monotonic() - hit[0] if hit else None
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+
+# ---------------------------------------------------------------------------
+# Failure drill: POST /api/system/simulate-429 makes the CoinGecko wrapper behave, for up to 60 s,
+# as if CoinGecko answered "429 Too Many Requests". In-memory only, expires by itself.
+# ---------------------------------------------------------------------------
+SIMULATED_429: dict[str, float] = {}  # host -> monotonic expiry
+COINGECKO_HOST = "api.coingecko.com"
+
+
+def simulate_429(seconds: float, host: str = COINGECKO_HOST) -> float:
+    SIMULATED_429[host] = time.monotonic() + max(1.0, min(seconds, 60.0))
+    return simulated_429_left(host)
+
+
+def reset_simulated_429(host: str = COINGECKO_HOST) -> None:
+    SIMULATED_429.pop(host, None)
+
+
+def simulated_429_left(host: str = COINGECKO_HOST) -> float:
+    left = SIMULATED_429.get(host, 0) - time.monotonic()
+    if left <= 0:
+        SIMULATED_429.pop(host, None)
+        return 0.0
+    return round(left, 1)
+
 
 _cache = TTLCache()
 _client: httpx.AsyncClient | None = None
@@ -128,7 +161,16 @@ async def _fetch(url: str, params: dict[str, Any], ttl: float, *, headers: dict[
                  as_json: bool = True) -> Any:
     """GET with cache -> request coalescing -> request -> one retry on 429 -> stale fallback."""
     cache_key = f"{url}?{sorted(params.items())}"
-    stat = _stat(httpx.URL(url).host)
+    host = httpx.URL(url).host
+    stat = _stat(host)
+    if simulated_429_left(host) > 0:
+        # Drill: the provider "rate-limits" us. Same path as a real 429: stale cache, or an honest error.
+        stat["errors"] += 1
+        stat["last_error"] = "HTTP 429 (simulated drill)"
+        if (stale := _cache.get_stale(cache_key)) is not None:
+            stat["stale_served"] += 1
+            return stale
+        raise MarketDataError(f"request to {host} failed (HTTP 429, simulated drill) and nothing is cached yet")
     if (cached := _cache.get(cache_key, ttl)) is not None:
         stat["cache_hits"] += 1
         return cached
@@ -696,3 +738,7 @@ async def get_coin_chart(coin: str, days: int) -> dict[str, Any]:
         "source": "CoinGecko /coins/{id}/market_chart",
         "fetched_at": _now_iso(),
     }
+
+
+def cache_age(url: str, params: dict[str, Any]) -> float | None:
+    return _cache.age(f"{url}?{sorted(params.items())}")

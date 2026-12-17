@@ -58,7 +58,7 @@ from dotenv import load_dotenv
 truststore.inject_into_ssl()
 load_dotenv()  # must run before agent/tools/database/auth read env vars
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Query, status  # noqa: E402
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Query, Request, status  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import StreamingResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
@@ -71,6 +71,7 @@ import agent_trace  # noqa: E402
 import committee  # noqa: E402
 import dashboard  # noqa: E402
 import database  # noqa: E402
+import free_llm  # noqa: E402
 import meme_ai  # noqa: E402
 import meme_service  # noqa: E402
 import news_aggregator  # noqa: E402
@@ -91,6 +92,7 @@ from schemas import (  # noqa: E402
     ChatRequest,
     CommitteeIn,
     StressTestIn,
+    RemixIn,
     CoinSnapshot,
     LoginIn,
     MessageOut,
@@ -291,8 +293,127 @@ def health() -> dict:
 @app.get("/api/health/db")
 def health_db(db: DB = Depends(get_db)) -> dict:
     """Readiness check that really queries the database. For manual checks, not for pings."""
-    db.execute(text("SELECT 1"))
+    _check_db(db)
     return {"ok": True, "database": database.backend_name()}
+
+
+# ---------------------------------------------------------------------------
+# Live Architecture Pulse + the CoinGecko 429 drill (System tab)
+# ---------------------------------------------------------------------------
+_db_pulse: dict = {"ok": None, "latency_ms": None, "checked_at": None, "error": None}
+PROBE_PARAMS = {"ids": "bitcoin", "vs_currencies": "usd"}
+
+
+def _check_db(db: DB) -> None:
+    t0 = time.perf_counter()
+    try:
+        db.execute(text("SELECT 1"))
+        _db_pulse.update(ok=True, error=None)
+    except Exception as exc:
+        _db_pulse.update(ok=False, error=type(exc).__name__)
+        raise
+    finally:
+        _db_pulse.update(latency_ms=round((time.perf_counter() - t0) * 1000),
+                         checked_at=datetime.now(timezone.utc).isoformat())
+
+
+def _node(id_: str, label: str, status: str, latency_ms: int | None, detail: str, **extra) -> dict:
+    return {"id": id_, "label": label, "status": status, "latency_ms": latency_ms, "detail": detail, **extra}
+
+
+@app.get("/api/system/pulse")
+async def system_pulse(request: Request, check_db: bool = False) -> dict:
+    """Status, latency and cache state of each moving part. Does NOT wake the database unless
+    check_db=true (Neon bills compute while awake); otherwise it reports the last known check."""
+    t0 = time.perf_counter()
+    nodes = []
+    via_cf = bool(request.headers.get("cf-ray") or request.headers.get("cf-connecting-ip"))
+    nodes.append(_node("cloudflare_proxy", "Cloudflare Pages proxy", "ok" if via_cf else "idle", None,
+                       "request arrived through the Pages Function" if via_cf else "called directly (no proxy in front)",
+                       measured_by="browser: round trip minus x-proxy-upstream-ms"))
+    if check_db:
+        try:
+            await asyncio.to_thread(lambda: _check_db_session())
+        except Exception:  # noqa: BLE001 - reported as down below
+            pass
+    db_status = {True: "ok", False: "down", None: "idle"}[_db_pulse["ok"]]
+    nodes.append(_node("database", f"Database ({database.backend_name()})", db_status, _db_pulse["latency_ms"],
+                       f"last check {_db_pulse['checked_at']}" if _db_pulse["checked_at"]
+                       else "not checked: left asleep to save Neon compute hours", checked_at=_db_pulse["checked_at"]))
+    cg = tools.TELEMETRY.get(tools.COINGECKO_HOST, {})
+    sim = tools.simulated_429_left()
+    cooldown = tools._cooldown_until.get(tools.COINGECKO_HOST, 0) - time.monotonic()
+    age = tools.cache_age(f"{tools.COINGECKO_BASE}/simple/price", PROBE_PARAMS)
+    cg_status = "degraded" if sim or cooldown > 0 else ("ok" if cg.get("last_ok_at") or not cg else "degraded")
+    nodes.append(_node("coingecko_cache", "CoinGecko + cache", cg_status, cg.get("last_latency_ms"),
+                       "simulated 429: serving cached prices" if sim else
+                       f"rate-limited, cooling down {cooldown:.0f}s" if cooldown > 0 else
+                       f"{cg.get('requests', 0)} calls, {cg.get('cache_hits', 0)} cache hits, {cg.get('stale_served', 0)} stale",
+                       cache_entries=len(tools._cache), btc_cache_age_s=None if age is None else round(age),
+                       last_error=cg.get("last_error"), simulated_429_s=sim))
+    srcs = (news_aggregator._cache.get("sources") or {}) if isinstance(news_aggregator._cache, dict) else {}
+    ok_n = sum(1 for v in srcs.values() if v.get("ok"))
+    nodes.append(_node("news_feeds", "News feeds", "idle" if not srcs else "ok" if ok_n >= 2 else "degraded", None,
+                       f"{ok_n}/{len(srcs)} feeds answering" if srcs else "not fetched yet in this process",
+                       sources={k: v.get("ok") for k, v in srcs.items()}))
+    quota = await free_llm.quota()
+    left = ((quota or {}).get("free_model_daily_requests") or {}).get("remaining")
+    nodes.append(_node("llm_router", "LLM router", "ok" if left is None or left > 5 else "degraded" if left > 0 else "down",
+                       None, f"{agent.model_label()} · {left if left is not None else '?'} free requests left today"
+                       + (" · Claude backup on" if free_llm.claude_fallback_on() else ""), free_quota=quota))
+    server_ms = round((time.perf_counter() - t0) * 1000)
+    nodes.insert(1, _node("render_api", "Render API (FastAPI)", "ok", server_ms,
+                          f"up {round(time.time() - STARTED_AT)}s · version {os.getenv('RENDER_GIT_COMMIT', 'local')[:7]}"))
+    return {"components": nodes, "server_ms": server_ms, "simulation": {"active": sim > 0, "seconds_left": sim},
+            "generated_at": datetime.now(timezone.utc).isoformat()}
+
+
+def _check_db_session() -> None:
+    with SessionLocal() as db:
+        _check_db(db)
+
+
+@app.get("/api/system/price-probe")
+async def price_probe() -> dict:
+    """BTC price through the normal CoinGecko wrapper, saying whether it came fresh or from a stale cache."""
+    url = f"{tools.COINGECKO_BASE}/simple/price"
+    try:
+        data = await tools._fetch(url, PROBE_PARAMS, tools.PRICE_TTL, headers=tools._coingecko_headers())
+    except tools.MarketDataError as exc:
+        raise HTTPException(503, f"Price unavailable and nothing cached: {exc}. The app says so instead of guessing.")
+    age = tools.cache_age(url, PROBE_PARAMS) or 0.0
+    stale = tools.simulated_429_left() > 0 or age >= tools.PRICE_TTL
+    return {"symbol": "BTC", "price_usd": data["bitcoin"]["usd"], "stale": stale, "cache_age_s": round(age),
+            "source": "CoinGecko (stale cache: provider rate-limited)" if stale else "CoinGecko (live)"}
+
+
+def _may_drill(user: User) -> bool:
+    admins = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
+    return user.id == demo_user_id or (user.email or "").lower() in admins
+
+
+@app.post("/api/system/simulate-429")
+async def simulate_429(user: User = Depends(get_current_user)) -> dict:
+    """60 s drill: CoinGecko 'answers' 429. Demo/admin only; expires by itself; affects only this process."""
+    if not _may_drill(user):
+        raise HTTPException(403, "Only the demo or an admin account can run the failure drill.")
+    try:  # make sure there is a cached price to fall back on, as there would be in normal traffic
+        await tools._fetch(f"{tools.COINGECKO_BASE}/simple/price", PROBE_PARAMS, tools.PRICE_TTL,
+                           headers=tools._coingecko_headers())
+    except tools.MarketDataError:
+        pass
+    left = tools.simulate_429(60)
+    return {"active": True, "seconds_left": left,
+            "explanation": "For 60 s every CoinGecko call behaves as if it returned 429. The wrapper serves the last "
+                           "cached price (marked stale) and, with no cache, says 'data unavailable'. It never invents a number."}
+
+
+@app.delete("/api/system/simulate-429")
+def reset_429(user: User = Depends(get_current_user)) -> dict:
+    if not _may_drill(user):
+        raise HTTPException(403, "Only the demo or an admin account can run the failure drill.")
+    tools.reset_simulated_429()
+    return {"active": False, "seconds_left": 0}
 
 
 # Chat latency samples for the System panel: (first_token_ms, total_ms)
@@ -694,6 +815,29 @@ async def daily_meme(user: User = Depends(get_current_user), db: DB = Depends(ge
         _meme_tasks[key] = task
         task.add_done_callback(lambda _t: _meme_tasks.pop(key, None))
     return _meme_out(await asyncio.shield(task), cached=False)
+
+
+@app.post("/api/memes/remix")
+async def remix_meme(body: RemixIn, user: User = Depends(get_current_user)) -> dict:
+    """Same template, new caption in a tone (analyst | degen | sarcastic). Free model -> tone template."""
+    started = time.perf_counter()
+    if body.template_id.startswith("imgflip-"):
+        await meme_ai.live_templates()  # a fresh process may not have loaded today's live list yet
+    template = meme_ai.find_template(body.template_id)
+    if template is None:
+        raise HTTPException(404, "Unknown meme template.")
+    prefs = _dashboard_prefs(user)
+    prices, news, fg = await asyncio.gather(dashboard.get_prices(prefs), dashboard.get_news(prefs),
+                                            tools.get_fear_greed(), return_exceptions=True)
+    ctx = meme_ai.context(prefs, None if isinstance(prices, Exception) else prices,
+                          None if isinstance(news, Exception) else news, None if isinstance(fg, Exception) else fg)
+    out = await meme_ai.remix(user.id, template, body.tone, ctx, (body.top_text, body.bottom_text), dashboard.today())
+    out["trace"] = agent_trace.build(
+        model_label=None if out["model"] == meme_ai.RULE_LABEL else out["model"], cache_hit=out["cached"],
+        total_latency_ms=round((time.perf_counter() - started) * 1000),
+        tools_called=[{"name": f"remix:{body.tone}", "latency_ms": round((time.perf_counter() - started) * 1000),
+                       "status": "ok", "summary": out["model"]}])
+    return out
 
 
 def _my_votes(db: DB, user: User) -> list[FeedbackVote]:
