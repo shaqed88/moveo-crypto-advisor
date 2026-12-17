@@ -594,6 +594,10 @@ def test_rule_fallback_caption_and_card_shape(monkeypatch):
     async def no_model(ctx, cands):
         raise RuntimeError("quota")
     monkeypatch.setattr(meme_ai, "_llm", no_model)
+
+    async def no_live():
+        return []
+    monkeypatch.setattr(meme_ai, "live_templates", no_live)
     card = asyncio.run(meme_ai.generate(PREFS, PRICES, NEWS, FG, "2026-12-17"))
     assert card["model"] == meme_ai.RULE_LABEL and card["ai_generated"] is False
     assert {"crash", "degen"} & set(card["moods"]) and "{" not in card["top_text"] + card["bottom_text"]
@@ -651,3 +655,46 @@ def test_daily_meme_endpoint_caches_and_votes(client, monkeypatch):
     assert r.status_code == 200
     assert client.get("/api/dashboard/affinity", headers=h).json()["signals_processed"] == 1
     assert client.get("/api/memes/daily").status_code == 401
+
+
+def test_imgflip_live_filter_keeps_only_safe_top_bottom_templates():
+    raw = [
+        {"id": "1", "name": "Absolute Cinema", "url": "https://i.imgflip.com/8d317n.png", "box_count": 2},
+        {"id": "181913649", "name": "Drake Hotline Bling", "url": "https://i.imgflip.com/30b1gx.jpg", "box_count": 2},
+        {"id": "3", "name": "George Bush 9/11", "url": "https://i.imgflip.com/3gdsh1.jpg", "box_count": 2},
+        {"id": "4", "name": "Gru's Plan", "url": "https://i.imgflip.com/26jxvz.jpg", "box_count": 4},
+        {"id": "5", "name": "Success Kid", "url": "https://i.imgflip.com/1bhk.jpg", "box_count": 2},  # in our catalog
+        {"id": "6", "name": "Odd", "url": "http://evil.example/x.gif", "box_count": 2},
+    ]
+    out = meme_ai.filter_live(raw)
+    assert [t["id"] for t in out] == ["imgflip-1"] and out[0]["live"] is True
+
+
+def test_generate_offers_live_templates_and_survives_imgflip_down(monkeypatch):
+    live = [{"id": "imgflip-1", "name": "Absolute Cinema", "image_url": "https://i.imgflip.com/8d317n.png",
+             "moods": [], "investor_types": [], "coins": [], "live": True}]
+    seen = []
+
+    async def fake_live():
+        meme_ai._LIVE_BY_ID.update({t["id"]: t for t in live})
+        return live
+
+    async def llm(ctx, cands):
+        seen.append([c["id"] for c in cands])
+        return meme_ai.AIMeme(template_id="imgflip-1", top_text="SOL -7.4% in Extreme Fear", bottom_text="Absolute cinema",
+                              why_picked="Popular today.", source_headline=""), "OpenRouter · m:free (free)"
+    monkeypatch.setattr(meme_ai, "live_templates", fake_live)
+    monkeypatch.setattr(meme_ai, "_llm", llm)
+    card = asyncio.run(meme_ai.generate(PREFS, PRICES, NEWS, FG, "2026-12-17"))
+    assert "imgflip-1" in seen[0] and len(seen[0]) == 5  # 4 from our catalog + today's live pick
+    assert card["image_url"].endswith("8d317n.png") and card["title"] == "Absolute Cinema"
+
+    async def down():
+        return []
+
+    async def no_model(ctx, cands):
+        raise RuntimeError("quota")
+    monkeypatch.setattr(meme_ai, "live_templates", down)
+    monkeypatch.setattr(meme_ai, "_llm", no_model)
+    card = asyncio.run(meme_ai.generate(PREFS, PRICES, NEWS, FG, "2026-12-17"))
+    assert card["template_id"] in meme_ai.BY_ID and "{" not in card["top_text"]  # catalog + fallback caption

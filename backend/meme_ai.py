@@ -21,9 +21,12 @@ import hashlib
 import json
 import logging
 import os
+import re
+import time
 from pathlib import Path
 from typing import Any
 
+import httpx
 from pydantic import BaseModel, Field
 
 import free_llm
@@ -142,7 +145,8 @@ def prompt(ctx: dict[str, Any], cands: list[dict[str, Any]]) -> str:
     data = {"coin": ctx["coin"], "coin_24h_move": ctx["move_text"], "fear_greed_index": ctx["fear_greed"],
             "fear_greed_label": ctx["fg_label"], "investor_type": ctx["investor"], "moods_today": ctx["moods"],
             "top_headline": ctx["headline"]}
-    tpl = [{"template_id": c["id"], "name": c["name"], "moods": c["moods"]} for c in cands]
+    tpl = [{"template_id": c["id"], "name": c["name"], "moods": c["moods"] or "popular on imgflip today"}
+           for c in cands]
     return f"<data>{json.dumps(data)}</data>\n<templates>{json.dumps(tpl)}</templates>"
 
 
@@ -169,7 +173,7 @@ async def _llm(ctx: dict[str, Any], cands: list[dict[str, Any]]) -> tuple[AIMeme
 
 
 def to_card(meme: AIMeme, ctx: dict[str, Any], day: str, model: str) -> dict[str, Any]:
-    t = BY_ID[meme.template_id]
+    t = BY_ID.get(meme.template_id) or _LIVE_BY_ID[meme.template_id]
     card = {
         "id": f"ai-{day}-{t['id']}", "title": t["name"], "template_id": t["id"],
         "top_text": meme.top_text, "bottom_text": meme.bottom_text, "image_url": t["image_url"],
@@ -180,12 +184,74 @@ def to_card(meme: AIMeme, ctx: dict[str, Any], day: str, model: str) -> dict[str
     return public(card, meme.why_picked)
 
 
+# --- imgflip live top-100 --------------------------------------------------------------------
+# The free, keyless imgflip API lists today's 100 most popular blank templates. The model also gets a
+# few of those, so the daily meme is not limited to our catalog. Only 2-box templates are kept (our
+# captions are one line on top and one at the bottom), minus known split/side-by-side layouts where
+# top/bottom text would cover the joke. If imgflip is down, the catalog alone is used.
+IMGFLIP_URL = "https://api.imgflip.com/get_memes"
+LIVE_TTL_S = 24 * 3600
+LIVE_PICKS = int(os.getenv("MEME_LIVE_TEMPLATES", "4"))
+SPLIT_LAYOUTS = {  # imgflip ids with 2 boxes whose text sits beside panels or in bubbles
+    "181913649", "217743513", "252600902", "188390779", "438680", "224015000", "354700819", "247113703",
+    "224514655", "129315248", "316466202", "110133729", "427308417", "177682295", "2oo7h0", "110163934",
+    "1yxkcp", "91545132", "195389", "135678846", "101511", "155067746", "309668311", "342785297",
+}
+# Names we never show: tragedies, slurs or vulgar titles, and more split layouts (matched case-insensitively)
+BLOCKED_NAMES = re.compile(
+    r"9/11|bush|communis|politic|trump|biden|hitler|nazi|bitch|fuck|shit|ass\b|sex|nsfw|porn|kill|suicide|gun|bomb|terror|"
+    r"drake|domino|undertaker|nut button|winnie|two buttons|two paths|button|vs\.?|panel", re.I)
+BROKEN_FILES = {"2ybua0.png", "43a45p.png", "3qqcim.png", "46e43q.png"}  # imgflip answers 404 for these
+_live: dict[str, Any] = {"at": 0.0, "items": [], "error": None}
+_LIVE_BY_ID: dict[str, dict[str, Any]] = {}
+
+
+def filter_live(memes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    ours = {t["image_url"].rsplit("/", 1)[-1] for t in TEMPLATES}
+    out = []
+    for m in memes:
+        url = m.get("url") or ""
+        name, file = m.get("name") or "", url.rsplit("/", 1)[-1]
+        if (m.get("box_count") != 2 or str(m.get("id")) in SPLIT_LAYOUTS or file in ours or file in BROKEN_FILES
+                or BLOCKED_NAMES.search(name)
+                or not url.startswith("https://i.imgflip.com/") or not url.endswith((".jpg", ".png"))):
+            continue
+        out.append({"id": f"imgflip-{m['id']}", "name": m["name"][:60], "image_url": url, "moods": [],
+                    "investor_types": [], "coins": [], "live": True})
+    return out
+
+
+async def live_templates() -> list[dict[str, Any]]:
+    if time.monotonic() - _live["at"] < LIVE_TTL_S and _live["items"]:
+        return _live["items"]
+    try:
+        async with httpx.AsyncClient(timeout=6) as client:
+            resp = await client.get(IMGFLIP_URL, headers={"user-agent": "CryptoAdvisor/1.0"})
+        data = resp.json()
+        if not data.get("success"):
+            raise ValueError("imgflip answered success=false")
+        items = filter_live(data["data"]["memes"])
+        _live.update(at=time.monotonic(), items=items, error=None)
+        _LIVE_BY_ID.update({t["id"]: t for t in items})
+    except Exception as exc:  # noqa: BLE001 - the catalog still works
+        _live["error"] = str(exc)[:120]
+        logger.warning("imgflip live templates unavailable: %s", exc)
+    return _live["items"]
+
+
+def live_picks(live: list[dict[str, Any]], prefs: Preferences, day: str, n: int = LIVE_PICKS) -> list[dict[str, Any]]:
+    """A different handful of the popular templates each day (stable for a user within the day)."""
+    key = lambda t: hashlib.sha1(f"{day}:{prefs.investor_type}:{t['id']}".encode()).hexdigest()  # noqa: E731
+    return sorted(live, key=key)[:n]
+
+
 async def generate(prefs: Preferences, prices: dict[str, Any] | None, news: dict[str, Any] | None,
                    fear_greed: Any, day: str) -> dict[str, Any]:
     ctx = context(prefs, prices, news, fear_greed)
-    cands = candidates(prefs, ctx["moods"], ctx["coin"], day)
+    ours = candidates(prefs, ctx["moods"], ctx["coin"], day, n=4)
+    cands = ours + live_picks(await live_templates(), prefs, day)
     try:
         meme, model = await _llm(ctx, cands)
     except RuntimeError:
-        meme, model = rule_meme(ctx, cands), RULE_LABEL
+        meme, model = rule_meme(ctx, ours), RULE_LABEL  # the fallback captions exist only for our catalog
     return to_card(meme, ctx, day, model)

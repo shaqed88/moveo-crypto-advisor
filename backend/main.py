@@ -322,6 +322,8 @@ async def system() -> dict:
         "free_models": __import__("free_llm").FREE_MODELS,
         "claude_fallback": __import__("free_llm").claude_fallback_on(),
         "free_quota": await __import__("free_llm").quota(),
+        "meme_templates": {"catalog": len(meme_ai.TEMPLATES), "imgflip_live": len(await meme_ai.live_templates()),
+                           "imgflip_error": meme_ai._live["error"]},
         "database": database.backend_name(),
         "version": (os.getenv("RENDER_GIT_COMMIT") or "local")[:7],
         "insight_provider_errors": dashboard.PROVIDER_ERRORS,
