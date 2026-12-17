@@ -38,6 +38,7 @@ import tools
 
 logger = logging.getLogger("advisor.committee")
 
+RETRY_S = float(os.getenv("COMMITTEE_RETRY_S", "3"))
 AGENT_TIMEOUT_S = float(os.getenv("COMMITTEE_AGENT_TIMEOUT_S", "45"))
 CACHE_TTL_S = 15 * 60
 WINDOW_DAYS = 90
@@ -210,11 +211,16 @@ async def _agent(name: str, system: str, user: str, schema, fallback) -> tuple[A
     """Free model -> (Claude, only with CLAUDE_FALLBACK=1) -> rule-based, labelled."""
     import agent
 
-    try:
-        out = await asyncio.wait_for(_llm(system, user, schema), AGENT_TIMEOUT_S)
-        return out, agent.model_label()
-    except Exception as exc:  # noqa: BLE001 - the committee still answers, with a labelled fallback
-        logger.warning("committee %s agent: free model failed: %s", name, exc)
+    for attempt in range(2):  # free models are sometimes briefly busy: one more try before the rules
+        try:
+            out = await asyncio.wait_for(_llm(system, user, schema), AGENT_TIMEOUT_S)
+            return out, agent.model_label()
+        except Exception as exc:  # noqa: BLE001 - the committee still answers, with a labelled fallback
+            logger.warning("committee %s agent: free model failed (try %d): %s", name, attempt + 1, exc)
+            if attempt == 0 and not isinstance(exc, asyncio.TimeoutError):
+                await asyncio.sleep(RETRY_S)
+                continue
+            break
     if free_llm.claude_fallback_on() and agent.is_free(agent._get_client()):
         try:
             out = await asyncio.wait_for(_llm(system, user, schema, agent._anthropic_client()), AGENT_TIMEOUT_S)

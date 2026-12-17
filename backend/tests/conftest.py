@@ -7,7 +7,8 @@ from pathlib import Path
 _tmp_db = Path(tempfile.mkdtemp()) / "test.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db.as_posix()}"
 os.environ["HISTORY_CACHE_DIR"] = str(_tmp_db.parent / "history")
-os.environ["SCHEDULER"] = "0"  # no background scheduler in tests
+os.environ["SCHEDULER"] = "0"
+os.environ["COMMITTEE_RETRY_S"] = "0"  # no background scheduler in tests
 os.environ["INSIGHT_PREWARM"] = "0"  # no background model calls; test_dashboard turns it on with fakes
 os.environ.setdefault("JWT_SECRET", "test-secret-not-for-production-0123456789")
 
