@@ -863,6 +863,727 @@
    "moods": [
     "crash"
    ]
+  },
+  {
+   "id": "leo-early-btc",
+   "title": "Laughing Leo",
+   "template": "Laughing Leo",
+   "top_text": "Me who bought BTC at $3,000",
+   "bottom_text": "Reading 'is Bitcoin dead?' for the 400th time",
+   "image_url": "https://i.imgflip.com/4acd7j.png",
+   "investor_types": [
+    "HODLer"
+   ],
+   "market_mood": [
+    "any"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "ath",
+    "neutral"
+   ]
+  },
+  {
+   "id": "grandma-seed",
+   "title": "Grandma Finds The Internet",
+   "template": "Grandma Finds The Internet",
+   "top_text": "Grandma asking for my seed phrase",
+   "bottom_text": "So she can 'keep it safe'",
+   "image_url": "https://i.imgflip.com/1bhw.jpg",
+   "investor_types": [
+    "Swing Trader",
+    "HODLer"
+   ],
+   "market_mood": [
+    "any"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "neutral"
+   ]
+  },
+  {
+   "id": "pikachu-rug",
+   "title": "Surprised Pikachu",
+   "template": "Surprised Pikachu",
+   "top_text": "Buys a coin with an anonymous dev and no audit",
+   "bottom_text": "Rug pull",
+   "image_url": "https://i.imgflip.com/2kbn1e.jpg",
+   "investor_types": [
+    "Day Trader",
+    "NFT Collector"
+   ],
+   "market_mood": [
+    "greed"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "degen",
+    "crash"
+   ]
+  },
+  {
+   "id": "scientist-ta",
+   "title": "Something of a Scientist",
+   "template": "Something of a Scientist",
+   "top_text": "Draws a head and shoulders on a 1-minute chart",
+   "bottom_text": "I'm something of a technical analyst myself",
+   "image_url": "https://i.imgflip.com/27qxmb.jpg",
+   "investor_types": [
+    "Day Trader",
+    "Swing Trader"
+   ],
+   "market_mood": [
+    "any"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "degen",
+    "neutral"
+   ]
+  },
+  {
+   "id": "fry-accumulation",
+   "title": "Futurama Fry",
+   "template": "Futurama Fry",
+   "top_text": "Not sure if smart money is accumulating",
+   "bottom_text": "Or nobody cares about this coin",
+   "image_url": "https://i.imgflip.com/1bgw.jpg",
+   "investor_types": [
+    "Swing Trader"
+   ],
+   "market_mood": [
+    "neutral"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "crab_sideways"
+   ]
+  },
+  {
+   "id": "fry-airdrop",
+   "title": "Futurama Fry",
+   "template": "Futurama Fry",
+   "top_text": "Not sure if this airdrop is real",
+   "bottom_text": "Or it wants my seed phrase",
+   "image_url": "https://i.imgflip.com/1bgw.jpg",
+   "investor_types": [
+    "NFT Collector",
+    "Swing Trader"
+   ],
+   "market_mood": [
+    "any"
+   ],
+   "coins": [
+    "ETH"
+   ],
+   "moods": [
+    "neutral"
+   ]
+  },
+  {
+   "id": "leo-cheers-halving",
+   "title": "Leonardo DiCaprio Cheers",
+   "template": "Leonardo DiCaprio Cheers",
+   "top_text": "To everyone who held through the bear market",
+   "bottom_text": "You absolute legends",
+   "image_url": "https://i.imgflip.com/39t1o.jpg",
+   "investor_types": [
+    "HODLer"
+   ],
+   "market_mood": [
+    "greed"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "ath",
+    "fomo"
+   ]
+  },
+  {
+   "id": "leo-cheers-nft",
+   "title": "Leonardo DiCaprio Cheers",
+   "template": "Leonardo DiCaprio Cheers",
+   "top_text": "To the NFT I minted for 0.5 ETH",
+   "bottom_text": "Now worth exactly 0",
+   "image_url": "https://i.imgflip.com/39t1o.jpg",
+   "investor_types": [
+    "NFT Collector"
+   ],
+   "market_mood": [
+    "fear",
+    "extreme_fear"
+   ],
+   "coins": [
+    "ETH"
+   ],
+   "moods": [
+    "crash"
+   ]
+  },
+  {
+   "id": "captain-sol",
+   "title": "I'm The Captain Now",
+   "template": "I'm The Captain Now",
+   "top_text": "Solana after a 20% green week",
+   "bottom_text": "I'm the Ethereum killer now",
+   "image_url": "https://i.imgflip.com/hlmst.jpg",
+   "investor_types": [
+    "Day Trader",
+    "Swing Trader"
+   ],
+   "market_mood": [
+    "greed"
+   ],
+   "coins": [
+    "SOL"
+   ],
+   "moods": [
+    "ath",
+    "fomo"
+   ]
+  },
+  {
+   "id": "yoda-dca",
+   "title": "Star Wars Yoda",
+   "template": "Star Wars Yoda",
+   "top_text": "Buy every month you must",
+   "bottom_text": "Check the price daily you must not",
+   "image_url": "https://i.imgflip.com/8k0sa.jpg",
+   "investor_types": [
+    "HODLer"
+   ],
+   "market_mood": [
+    "any"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "neutral",
+    "crab_sideways"
+   ]
+  },
+  {
+   "id": "yoda-fomo",
+   "title": "Star Wars Yoda",
+   "template": "Star Wars Yoda",
+   "top_text": "FOMO leads to buying the top",
+   "bottom_text": "Buying the top leads to suffering",
+   "image_url": "https://i.imgflip.com/8k0sa.jpg",
+   "investor_types": [
+    "Swing Trader",
+    "Day Trader"
+   ],
+   "market_mood": [
+    "greed"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "fomo"
+   ]
+  },
+  {
+   "id": "nomb-stacking",
+   "title": "But That's None Of My Business",
+   "template": "But That's None Of My Business",
+   "top_text": "Everyone selling because of one scary headline",
+   "bottom_text": "I just set up another DCA, but that's none of my business",
+   "image_url": "https://i.imgflip.com/9sw43.jpg",
+   "investor_types": [
+    "HODLer"
+   ],
+   "market_mood": [
+    "fear",
+    "extreme_fear"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "crash"
+   ]
+  },
+  {
+   "id": "nomb-fees",
+   "title": "But That's None Of My Business",
+   "template": "But That's None Of My Business",
+   "top_text": "You paid $80 in gas for a $20 swap",
+   "bottom_text": "But that's none of my business",
+   "image_url": "https://i.imgflip.com/9sw43.jpg",
+   "investor_types": [
+    "NFT Collector",
+    "Day Trader"
+   ],
+   "market_mood": [
+    "any"
+   ],
+   "coins": [
+    "ETH"
+   ],
+   "moods": [
+    "neutral"
+   ]
+  },
+  {
+   "id": "lookatme-whale",
+   "title": "Look At Me",
+   "template": "Look At Me",
+   "top_text": "Bought 0.01 BTC",
+   "bottom_text": "Look at me. I'm the whale now.",
+   "image_url": "https://i.imgflip.com/hmt3v.jpg",
+   "investor_types": [
+    "HODLer",
+    "Swing Trader"
+   ],
+   "market_mood": [
+    "any"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "neutral",
+    "fomo"
+   ]
+  },
+  {
+   "id": "yodawg-defi",
+   "title": "Yo Dawg",
+   "template": "Yo Dawg",
+   "top_text": "Yo dawg, heard you like yield",
+   "bottom_text": "So we staked your staked token in a pool of staked tokens",
+   "image_url": "https://i.imgflip.com/26hg.jpg",
+   "investor_types": [
+    "Day Trader",
+    "NFT Collector"
+   ],
+   "market_mood": [
+    "greed"
+   ],
+   "coins": [
+    "ETH"
+   ],
+   "moods": [
+    "degen"
+   ]
+  },
+  {
+   "id": "scroll-leverage",
+   "title": "The Scroll Of Truth",
+   "template": "The Scroll Of Truth",
+   "top_text": "Reads the scroll of truth",
+   "bottom_text": "90% of leveraged traders lose money",
+   "image_url": "https://i.imgflip.com/21tqf4.jpg",
+   "investor_types": [
+    "Day Trader"
+   ],
+   "market_mood": [
+    "any"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "degen",
+    "neutral"
+   ]
+  },
+  {
+   "id": "scroll-ath",
+   "title": "The Scroll Of Truth",
+   "template": "The Scroll Of Truth",
+   "top_text": "Reads the scroll of truth",
+   "bottom_text": "Past all-time highs don't guarantee future ones",
+   "image_url": "https://i.imgflip.com/21tqf4.jpg",
+   "investor_types": [
+    "Swing Trader",
+    "HODLer"
+   ],
+   "market_mood": [
+    "greed"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "ath",
+    "neutral"
+   ]
+  },
+  {
+   "id": "homies-paperhands",
+   "title": "All My Homies Hate",
+   "template": "All My Homies Hate",
+   "top_text": "All my homies hate",
+   "bottom_text": "Paper hands",
+   "image_url": "https://i.imgflip.com/3kwur5.jpg",
+   "investor_types": [
+    "HODLer"
+   ],
+   "market_mood": [
+    "fear",
+    "extreme_fear"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "crash"
+   ]
+  },
+  {
+   "id": "homies-love-cold",
+   "title": "All My Homies Hate",
+   "template": "All My Homies Hate",
+   "top_text": "All my homies hate exchanges",
+   "bottom_text": "All my homies love cold wallets",
+   "image_url": "https://i.imgflip.com/3kwur5.jpg",
+   "investor_types": [
+    "HODLer",
+    "NFT Collector"
+   ],
+   "market_mood": [
+    "any"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "neutral"
+   ]
+  },
+  {
+   "id": "whisper-funding",
+   "title": "Whisper and Goosebumps",
+   "template": "Whisper and Goosebumps",
+   "top_text": "*whispers* funding rates are 0.1% per 8 hours",
+   "bottom_text": "Your long costs more than your rent",
+   "image_url": "https://i.imgflip.com/1op9wy.jpg",
+   "investor_types": [
+    "Day Trader"
+   ],
+   "market_mood": [
+    "greed"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "degen",
+    "fomo"
+   ]
+  },
+  {
+   "id": "disaster-exchange",
+   "title": "Disaster Girl",
+   "template": "Disaster Girl",
+   "top_text": "Your exchange 'pausing withdrawals for maintenance'",
+   "bottom_text": "Me who kept my coins in a cold wallet",
+   "image_url": "https://i.imgflip.com/23ls.jpg",
+   "investor_types": [
+    "HODLer"
+   ],
+   "market_mood": [
+    "fear",
+    "extreme_fear"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "crash"
+   ]
+  },
+  {
+   "id": "fine-red",
+   "title": "This Is Fine",
+   "template": "This Is Fine",
+   "top_text": "My portfolio after the Fed meeting",
+   "bottom_text": "This is fine",
+   "image_url": "https://i.imgflip.com/wxica.jpg",
+   "investor_types": [
+    "HODLer",
+    "Swing Trader"
+   ],
+   "market_mood": [
+    "fear",
+    "extreme_fear"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "crash"
+   ]
+  },
+  {
+   "id": "harold-dip",
+   "title": "Hide the Pain Harold",
+   "template": "Hide the Pain Harold",
+   "top_text": "Buying the dip",
+   "bottom_text": "Then buying the dip of the dip",
+   "image_url": "https://i.imgflip.com/gk5el.jpg",
+   "investor_types": [
+    "HODLer",
+    "Swing Trader"
+   ],
+   "market_mood": [
+    "fear"
+   ],
+   "coins": [
+    "BTC",
+    "ETH"
+   ],
+   "moods": [
+    "crash"
+   ]
+  },
+  {
+   "id": "rollsafe-loss",
+   "title": "Roll Safe",
+   "template": "Roll Safe",
+   "top_text": "Can't lose money on a trade",
+   "bottom_text": "If you never close the position",
+   "image_url": "https://i.imgflip.com/1h7in3.jpg",
+   "investor_types": [
+    "Day Trader"
+   ],
+   "market_mood": [
+    "fear"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "degen",
+    "crash"
+   ]
+  },
+  {
+   "id": "brian-sold",
+   "title": "Bad Luck Brian",
+   "template": "Bad Luck Brian",
+   "top_text": "Sells all his BTC to buy a car",
+   "bottom_text": "BTC doubles the next month",
+   "image_url": "https://i.imgflip.com/1bip.jpg",
+   "investor_types": [
+    "Swing Trader"
+   ],
+   "market_mood": [
+    "greed"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "fomo",
+    "ath"
+   ]
+  },
+  {
+   "id": "kid-gas",
+   "title": "Success Kid",
+   "template": "Success Kid",
+   "top_text": "Made an ETH transaction",
+   "bottom_text": "Gas fee under $1",
+   "image_url": "https://i.imgflip.com/1bhk.jpg",
+   "investor_types": [
+    "NFT Collector"
+   ],
+   "market_mood": [
+    "any"
+   ],
+   "coins": [
+    "ETH"
+   ],
+   "moods": [
+    "neutral"
+   ]
+  },
+  {
+   "id": "aliens-pump",
+   "title": "Ancient Aliens",
+   "template": "Ancient Aliens",
+   "top_text": "Coin pumps 40% with no news",
+   "bottom_text": "Whales",
+   "image_url": "https://i.imgflip.com/26am.jpg",
+   "investor_types": [
+    "Day Trader",
+    "Swing Trader"
+   ],
+   "market_mood": [
+    "greed"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "fomo",
+    "degen"
+   ]
+  },
+  {
+   "id": "simply-sell",
+   "title": "One Does Not Simply",
+   "template": "One Does Not Simply",
+   "top_text": "One does not simply",
+   "bottom_text": "Sell the top",
+   "image_url": "https://i.imgflip.com/1bij.jpg",
+   "investor_types": [
+    "Swing Trader",
+    "Day Trader"
+   ],
+   "market_mood": [
+    "greed"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "ath",
+    "fomo"
+   ]
+  },
+  {
+   "id": "spongebob-diamond",
+   "title": "Mocking SpongeBob",
+   "template": "Mocking SpongeBob",
+   "top_text": "\"I have diamond hands\"",
+   "bottom_text": "*sells at -5%*",
+   "image_url": "https://i.imgflip.com/1otk96.jpg",
+   "investor_types": [
+    "HODLer",
+    "Day Trader"
+   ],
+   "market_mood": [
+    "fear"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "crash"
+   ]
+  },
+  {
+   "id": "kermit-leverage",
+   "title": "Evil Kermit",
+   "template": "Evil Kermit",
+   "top_text": "Me: I'm a long-term investor",
+   "bottom_text": "Also me: just one quick 20x trade",
+   "image_url": "https://i.imgflip.com/1e7ql7.jpg",
+   "investor_types": [
+    "HODLer",
+    "Day Trader"
+   ],
+   "market_mood": [
+    "any"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "degen"
+   ]
+  },
+  {
+   "id": "shaq-sideways",
+   "title": "Sleeping Shaq",
+   "template": "Sleeping Shaq",
+   "top_text": "BTC moving 0.3% for 3 weeks",
+   "bottom_text": "BTC moving 8% the minute I go to sleep",
+   "image_url": "https://i.imgflip.com/1nck6k.jpg",
+   "investor_types": [
+    "HODLer",
+    "Swing Trader"
+   ],
+   "market_mood": [
+    "neutral"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "moods": [
+    "crab_sideways"
+   ]
+  },
+  {
+   "id": "oprah-airdrop",
+   "title": "Oprah You Get A",
+   "template": "Oprah You Get A",
+   "top_text": "You get an airdrop",
+   "bottom_text": "Everybody gets an airdrop (worth $0.40)",
+   "image_url": "https://i.imgflip.com/gtj5t.jpg",
+   "investor_types": [
+    "NFT Collector"
+   ],
+   "market_mood": [
+    "greed"
+   ],
+   "coins": [
+    "ETH",
+    "SOL"
+   ],
+   "moods": [
+    "fomo"
+   ]
+  },
+  {
+   "id": "squidward-memecoin",
+   "title": "Squidward Window",
+   "template": "Squidward Window",
+   "top_text": "Me holding BTC and ETH",
+   "bottom_text": "Everyone else 50x on a frog coin",
+   "image_url": "https://i.imgflip.com/145qvv.jpg",
+   "investor_types": [
+    "HODLer"
+   ],
+   "market_mood": [
+    "greed"
+   ],
+   "coins": [
+    "BTC",
+    "ETH"
+   ],
+   "moods": [
+    "fomo"
+   ]
+  },
+  {
+   "id": "pawn-nft",
+   "title": "Pawn Stars Best I Can Do",
+   "template": "Pawn Stars Best I Can Do",
+   "top_text": "Selling my NFT collection",
+   "bottom_text": "Best I can do is 0.002 ETH",
+   "image_url": "https://i.imgflip.com/19vcz0.jpg",
+   "investor_types": [
+    "NFT Collector"
+   ],
+   "market_mood": [
+    "fear",
+    "extreme_fear"
+   ],
+   "coins": [
+    "ETH"
+   ],
+   "moods": [
+    "crash"
+   ]
   }
  ]
 }

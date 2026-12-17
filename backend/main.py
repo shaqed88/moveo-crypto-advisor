@@ -467,12 +467,12 @@ async def get_dashboard(exclude_meme: str | None = Query(default=None, max_lengt
 
 @app.get("/api/dashboard/meme")
 async def next_meme(exclude: str | None = Query(default=None, max_length=64),
-                    exclude_ids: str | None = Query(default=None, max_length=2000,
+                    exclude_ids: str | None = Query(default=None, max_length=4000,
                                                     description="comma-separated ids already seen this session"),
                     user: User = Depends(get_current_user), db: DB = Depends(get_db)) -> dict:
     """Next meme: matched to my investor type, today's Fear & Greed mood, my coins and my votes;
     never one I saw this session (exclude_ids) or voted down. match_reason says why it was picked."""
-    seen = [i for i in (exclude_ids or "").split(",") if i][:60] + ([exclude] if exclude else [])
+    seen = [i for i in (exclude_ids or "").split(",") if i][:150] + ([exclude] if exclude else [])
     try:
         fg = (await tools.get_fear_greed()).value
     except Exception:  # noqa: BLE001 - mood is a bonus, not a requirement

@@ -425,6 +425,7 @@ def test_insight_trace_is_stored_then_served_as_cache_hit(client, monkeypatch):
     async def gen(prefs, prices, news, fg):
         return "A data-backed insight " * 5, "OpenRouter · z-ai/glm-5.3:free (free)"
     monkeypatch.setattr(main.dashboard, "generate_insight", gen)
+    monkeypatch.setattr(main, "INSIGHT_WAIT_S", 60)  # a slow test machine must not fall back to the instant preview
     first = client.get("/api/dashboard/insight", headers=h).json()
     tr = first["trace"]
     assert tr["model_used"] == "openrouter:free" and tr["estimated_cost_usd"] == 0.0
@@ -573,6 +574,12 @@ def test_template_catalog_is_well_formed():
         assert t["image_url"].startswith("https://i.imgflip.com/") and set(t["moods"]) <= set(meme_ai.MOODS)
         assert set(t["investor_types"]) <= labels and t["fallback_top"] and t["fallback_bottom"]
     assert all(set(m["moods"]) <= set(meme_ai.MOODS) for m in meme_service.LIBRARY)
+    assert len(meme_ai.TEMPLATES) >= 40 and len(meme_service.LIBRARY) >= 70
+    assert len({t["id"] for t in meme_ai.TEMPLATES}) == len(meme_ai.TEMPLATES)
+    assert len({m["id"] for m in meme_service.LIBRARY}) == len(meme_service.LIBRARY)
+    for m in meme_service.LIBRARY:
+        assert m["image_url"].startswith("https://") and (m["top_text"] or m["bottom_text"])
+        assert set(m["investor_types"]) <= labels and set(m["market_mood"]) <= {"any", "fear", "extreme_fear", "neutral", "greed"}
 
 
 def test_market_moods_and_context():

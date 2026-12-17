@@ -418,6 +418,232 @@
    "coins": [],
    "fallback_top": "Types of headaches",
    "fallback_bottom": "Checking {coin} every 5 minutes"
+  },
+  {
+   "id": "laughing-leo",
+   "name": "Laughing Leo",
+   "image_url": "https://i.imgflip.com/4acd7j.png",
+   "moods": [
+    "ath",
+    "fomo"
+   ],
+   "investor_types": [
+    "HODLer"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "fallback_top": "Me who bought {coin} at Fear & Greed {fg}",
+   "fallback_bottom": "Watching {coin} {move} today"
+  },
+  {
+   "id": "grandma-internet",
+   "name": "Grandma Finds The Internet",
+   "image_url": "https://i.imgflip.com/1bhw.jpg",
+   "moods": [
+    "neutral",
+    "fomo"
+   ],
+   "investor_types": [
+    "Swing Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Just opened my first {coin} chart",
+   "fallback_bottom": "What's a candle?"
+  },
+  {
+   "id": "surprised-pikachu",
+   "name": "Surprised Pikachu",
+   "image_url": "https://i.imgflip.com/2kbn1e.jpg",
+   "moods": [
+    "crash",
+    "degen"
+   ],
+   "investor_types": [
+    "Day Trader",
+    "Swing Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Bought {coin} with 50x leverage",
+   "fallback_bottom": "Liquidated after {move}"
+  },
+  {
+   "id": "something-of-a-scientist",
+   "name": "Something of a Scientist",
+   "image_url": "https://i.imgflip.com/27qxmb.jpg",
+   "moods": [
+    "degen",
+    "neutral"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Drew 14 lines on the {coin} chart",
+   "fallback_bottom": "I'm something of an analyst myself"
+  },
+  {
+   "id": "futurama-fry",
+   "name": "Futurama Fry",
+   "image_url": "https://i.imgflip.com/1bgw.jpg",
+   "moods": [
+    "crab_sideways",
+    "neutral"
+   ],
+   "investor_types": [
+    "Swing Trader",
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "Not sure if {coin} is accumulating",
+   "fallback_bottom": "Or just going sideways forever"
+  },
+  {
+   "id": "leo-cheers",
+   "name": "Leonardo DiCaprio Cheers",
+   "image_url": "https://i.imgflip.com/39t1o.jpg",
+   "moods": [
+    "ath",
+    "fomo"
+   ],
+   "investor_types": [
+    "HODLer",
+    "NFT Collector"
+   ],
+   "coins": [
+    "BTC",
+    "ETH"
+   ],
+   "fallback_top": "To everyone who held {coin}",
+   "fallback_bottom": "Through Fear & Greed {fg}"
+  },
+  {
+   "id": "captain-now",
+   "name": "I'm The Captain Now",
+   "image_url": "https://i.imgflip.com/hlmst.jpg",
+   "moods": [
+    "ath",
+    "degen"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "{coin} after a {move} day",
+   "fallback_bottom": "Look at me. I'm the market leader now."
+  },
+  {
+   "id": "yoda",
+   "name": "Star Wars Yoda",
+   "image_url": "https://i.imgflip.com/8k0sa.jpg",
+   "moods": [
+    "neutral",
+    "crab_sideways"
+   ],
+   "investor_types": [
+    "HODLer"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "fallback_top": "Patience you must have",
+   "fallback_bottom": "Sell the bottom you must not"
+  },
+  {
+   "id": "none-of-my-business",
+   "name": "But That's None Of My Business",
+   "image_url": "https://i.imgflip.com/9sw43.jpg",
+   "moods": [
+    "crash",
+    "neutral"
+   ],
+   "investor_types": [
+    "HODLer"
+   ],
+   "coins": [
+    "BTC"
+   ],
+   "fallback_top": "Fear & Greed at {fg}, everyone panicking",
+   "fallback_bottom": "I just keep stacking sats, but that's none of my business"
+  },
+  {
+   "id": "look-at-me",
+   "name": "Look At Me",
+   "image_url": "https://i.imgflip.com/hmt3v.jpg",
+   "moods": [
+    "ath",
+    "fomo"
+   ],
+   "investor_types": [
+    "Day Trader",
+    "NFT Collector"
+   ],
+   "coins": [],
+   "fallback_top": "Look at me",
+   "fallback_bottom": "I'm the {coin} whale now"
+  },
+  {
+   "id": "yo-dawg",
+   "name": "Yo Dawg",
+   "image_url": "https://i.imgflip.com/26hg.jpg",
+   "moods": [
+    "degen"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [
+    "ETH"
+   ],
+   "fallback_top": "Yo dawg, heard you like leverage",
+   "fallback_bottom": "So we put leverage on your leverage"
+  },
+  {
+   "id": "scroll-of-truth",
+   "name": "The Scroll Of Truth",
+   "image_url": "https://i.imgflip.com/21tqf4.jpg",
+   "moods": [
+    "crash",
+    "neutral"
+   ],
+   "investor_types": [
+    "Swing Trader",
+    "HODLer"
+   ],
+   "coins": [],
+   "fallback_top": "Reading the scroll of truth",
+   "fallback_bottom": "Most traders lose money"
+  },
+  {
+   "id": "all-my-homies",
+   "name": "All My Homies Hate",
+   "image_url": "https://i.imgflip.com/3kwur5.jpg",
+   "moods": [
+    "degen",
+    "fomo"
+   ],
+   "investor_types": [
+    "Day Trader",
+    "NFT Collector"
+   ],
+   "coins": [],
+   "fallback_top": "All my homies hate",
+   "fallback_bottom": "Selling {coin} at the bottom"
+  },
+  {
+   "id": "whisper-goosebumps",
+   "name": "Whisper and Goosebumps",
+   "image_url": "https://i.imgflip.com/1op9wy.jpg",
+   "moods": [
+    "crash",
+    "degen"
+   ],
+   "investor_types": [
+    "Day Trader"
+   ],
+   "coins": [],
+   "fallback_top": "*whispers* {coin} {move} today",
+   "fallback_bottom": "Your stop loss was at -5%"
   }
  ]
 }
