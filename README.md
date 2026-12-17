@@ -67,7 +67,7 @@ On first start the server creates the database tables and the demo account. In V
 **Terminal → Run Task → "run app (backend + frontend)"** starts both.
 
 **Database:** with no `DATABASE_URL`, a local SQLite file (`backend/crypto_advisor.db`) is used, so there is
-nothing to set up. Set `DATABASE_URL=postgresql://user:pass@host:5432/db`, for example a Supabase connection
+nothing to set up. Set `DATABASE_URL=postgresql://user:pass@host:5432/db`, for example a Neon connection
 string, and the same code runs on PostgreSQL.
 
 **Single-server mode:** run `npm run build` in `frontend/`. FastAPI then also serves the built UI at

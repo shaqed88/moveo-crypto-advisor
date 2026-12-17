@@ -1,12 +1,13 @@
 // Cloudflare Worker with a Cron Trigger (every 10 minutes, free plan).
 //
-// Render's free web service sleeps after 15 idle minutes (the next visit waits ~50 s),
-// and a free Supabase project pauses after a week without activity. /api/health also
-// runs "SELECT 1" against the database, so one ping keeps both awake.
+// Render's free web service sleeps after 15 idle minutes (the next visit waits ~50 s).
+// /api/health does not touch the database on purpose: Neon's free compute suspends when
+// idle and wakes in under a second, so keeping it awake would only burn compute hours.
 //
 // Setup: Workers & Pages -> Create -> Worker -> paste this file -> Deploy,
-// then Settings -> Variables: HEALTH_URL = https://<your-render-service>.onrender.com/api/health
-// and Settings -> Triggers -> Cron: */10 * * * *
+// then Settings -> Triggers -> Cron: */10 * * * *  (HEALTH_URL variable is optional)
+const DEFAULT_HEALTH_URL = "https://moveo-crypto-api.onrender.com/api/health";
+
 export default {
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(ping(env));
@@ -20,7 +21,7 @@ export default {
 async function ping(env) {
   const started = Date.now();
   try {
-    const res = await fetch(env.HEALTH_URL, { headers: { "User-Agent": "keepalive-cron" } });
+    const res = await fetch(env.HEALTH_URL || DEFAULT_HEALTH_URL, { headers: { "User-Agent": "keepalive-cron" } });
     return new Response(`${res.status} in ${Date.now() - started} ms\n${await res.text()}`);
   } catch (err) {
     return new Response(`ping failed: ${err}`, { status: 502 });

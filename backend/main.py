@@ -1,7 +1,8 @@
 """FastAPI entry point: HTTP routes, auth, persistence and the SSE chat stream.
 
 Public (no sign-in needed - market data and the calculator are not personal)
-  GET   /api/health                       liveness check
+  GET   /api/health                       liveness check (no database: Render probes it every few seconds)
+  GET   /api/health/db                    readiness check, runs SELECT 1
   GET   /api/ticker                       BTC/ETH/SOL + Fear & Greed
   GET   /api/market?limit=20              top coins by market cap
   GET   /api/news?category=ALL&limit=9    news cards
@@ -216,10 +217,18 @@ def quant_stress(body: StressInput) -> dict:
 
 
 @app.get("/api/health")
-def health(db: DB = Depends(get_db)) -> dict:
-    """Also touches the database, so an uptime ping keeps a free Postgres project active."""
-    db.execute(text("SELECT 1"))
+def health() -> dict:
+    """Liveness only. Render's health check and the keepalive cron call this often, and
+    touching the database here would keep Neon's free compute from ever suspending
+    (it has a monthly compute-hour cap). Neon wakes in well under a second when needed."""
     return {"ok": True, "model": agent.MODEL, "database": database.backend_name()}
+
+
+@app.get("/api/health/db")
+def health_db(db: DB = Depends(get_db)) -> dict:
+    """Readiness check that really queries the database. For manual checks, not for pings."""
+    db.execute(text("SELECT 1"))
+    return {"ok": True, "database": database.backend_name()}
 
 
 # Chat latency samples for the System panel: (first_token_ms, total_ms)

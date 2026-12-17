@@ -6,7 +6,7 @@ services:
     name: moveo-crypto-api
     runtime: python
     plan: free
-    region: frankfurt   # same region as the Supabase database (eu-central-1)
+    region: frankfurt   # same region as the Neon database (AWS eu-central-1)
     rootDir: backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
@@ -14,7 +14,7 @@ services:
     envVars:
       - key: JWT_SECRET          # signs login tokens; Render generates a long random value once
         generateValue: true
-      - key: DATABASE_URL        # Supabase -> Connect -> Session pooler URI (IPv4)
+      - key: DATABASE_URL        # Neon -> Connect -> pooled connection string
         sync: false
       - key: OPENROUTER_API_KEY  # free model for the AI Insight of the Day
         sync: false

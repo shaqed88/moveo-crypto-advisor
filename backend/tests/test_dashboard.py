@@ -256,9 +256,10 @@ def test_old_database_gets_new_columns_on_startup(tmp_path, monkeypatch):
     database.init_db()  # running again is a no-op
 
 
-def test_health_checks_the_database(client):
+def test_health_is_light_and_db_check_is_separate(client):
     body = client.get("/api/health").json()
     assert body["ok"] and body["database"] == "sqlite"
+    assert client.get("/api/health/db").json() == {"ok": True, "database": "sqlite"}
 
 
 def test_openrouter_request_uses_free_model_fallback_list(monkeypatch):
