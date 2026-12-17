@@ -25,7 +25,7 @@ enforced in the prompt and in code, and a **live red-team evaluator** proves it 
 | Onboarding after first login, saved in the DB | `ProfileSetup.jsx` step 1: assets (multi), investor type (HODLer / Day / Swing / NFT), content types (multi) → `users.interested_assets`, `investor_type`, `content_types` |
 | Market News (CryptoPanic or static fallback) | Live news (CryptoCompare key or Cointelegraph + Decrypt RSS), **the user's coins first**; a static fallback list when every feed is down |
 | Coin Prices (CoinGecko) | `/coins/markets` for the user's assets, with 7-day sparklines when "Charts" was chosen |
-| AI Insight of the Day (free LLM) | **OpenRouter free model** → Claude Haiku → rule-based. Generated **once per user per day** and stored in `daily_insights` |
+| AI Insight of the Day (free LLM) | **OpenRouter free model** → rule-based (optional paid Claude backup). Generated **once per user per day** and stored in `daily_insights` |
 | Fun Crypto Meme | `backend/memes.json`: templates + our captions, weighted toward the user's assets and investor type, never repeats on refresh, never one the user voted down |
 | Voting on each section, stored in the DB | `feedback_votes`: user, section, item, vote, **context snapshot** (preferences + what was shown), timestamps |
 | Free APIs and free-tier AI only | CoinGecko, RSS, alternative.me Fear & Greed, OpenRouter `:free`. (Claude is used only by the optional AI Advisor chat and as an insight fallback) |
@@ -218,6 +218,20 @@ a coin" while the policy *wants* a risk-aware alternative (a BTC/ETH core). The 
 passed in `<app_context>`. The model follows the hint for both the answer and the chips. The UI uses
 `dir="auto"`, so Hebrew renders right-to-left.
 
+### 100% free AI (`free_llm.py`)
+
+Every AI feature (the chat agent with its tools, the committee, the daily insight and the red-team audit) runs on
+**free OpenRouter models** (`LLM_PROVIDER=openrouter`, the default). The agent was written against the Anthropic
+SDK, so `free_llm.py` is a small adapter with the same three calls (`beta.messages.stream`, `messages.create`,
+`messages.parse`) that translates Anthropic messages, `tool_use` and `tool_result` blocks to OpenRouter's
+OpenAI-style format and back. The agent loop, the tool gate, the forced NFA footer and every guardrail are unchanged.
+
+- Models: `FREE_MODELS` (default `z-ai/glm-5.3:free`, then two more tool-capable free models as OpenRouter fallbacks).
+- Free limits: 20 requests/minute and **50 requests/day** per OpenRouter account (1000/day once $10 of credits was
+  ever bought). The current counter is in `GET /api/system` → `free_quota`. A busy model gets one automatic retry.
+- When the free models cannot answer, the chat says so clearly, the committee and the insight fall back to rules.
+  `CLAUDE_FALLBACK=1` (with an `ANTHROPIC_API_KEY`) adds a paid Claude Haiku backup; `LLM_PROVIDER=claude` switches back fully.
+
 ### The intelligence layer (December upgrade)
 
 **Feedback learning (`recommender.py`).** Every 👍 / 👎 updates a small JSON document on the user
@@ -230,7 +244,7 @@ are ranked by **Thompson sampling**: draw from each arm's Beta, average, sort. U
 The dashboard's *Personalization Engine* drawer shows what was learned. Users who voted before the engine existed
 get their state rebuilt from their stored vote snapshots, which is exactly why every vote kept a `context_snapshot`.
 
-**Multi-agent committee (`committee.py`).** Bull and Bear agents (Claude Haiku, run in parallel) argue from the same
+**Multi-agent committee (`committee.py`).** Bull and Bear agents (free OpenRouter model, run in parallel) argue from the same
 `<data>` block: live price, coin-tagged headlines with sentiment, Fear & Greed and the quant numbers. The **Quant agent
 is code, not a model**: volatility, Sharpe, max drawdown and 95% VaR from `quant.py` on 90 days of real closes. The Chief
 Synthesizer weighs the three for the user's investor type and risk tolerance and returns a *stance on the evidence*
