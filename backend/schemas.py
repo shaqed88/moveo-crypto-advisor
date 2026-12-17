@@ -75,6 +75,11 @@ class CommitteeIn(BaseModel):
     coin: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9 ._-]+$")
 
 
+class StressTestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scenario_id: Literal["btc_drop_30", "rate_hike_shock", "exchange_collapse", "altcoin_winter"]
+
+
 class RiskInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     investment_amount_usd: float = Field(gt=0, le=10_000_000)
@@ -270,6 +275,7 @@ class MessageOut(BaseModel):
     tool_steps: list[dict[str, Any]]
     suggested_followups: list[str]
     attachments: dict[str, Any]
+    trace: Optional[dict[str, Any]] = None
     created_at: datetime
 
 

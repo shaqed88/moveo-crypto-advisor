@@ -27,6 +27,7 @@ import json
 import logging
 import os
 import re
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
@@ -34,6 +35,7 @@ from typing import Any, AsyncIterator
 import anthropic
 
 import free_llm
+import agent_trace
 from pydantic import BaseModel, ValidationError
 
 import tools as market
@@ -559,6 +561,9 @@ def _user_turn(session: Session, text: str, mode: AdvisorMode) -> dict[str, Any]
 async def run_turn(session: Session, user_text: str, mode: AdvisorMode = "beginner") -> AsyncIterator[Event]:
     """Run one user turn and yield UI events as they happen."""
     client = _get_client()
+    turn_started = time.perf_counter()
+    tools_trace: list[dict[str, Any]] = []
+    usage = {"in": 0, "out": 0}
     history_len_before = len(session.messages)
     session.messages.append(_user_turn(session, user_text, mode))
     json_retries = 0
@@ -617,6 +622,9 @@ async def run_turn(session: Session, user_text: str, mode: AdvisorMode = "beginn
                     raise
                 continue
 
+            if (u := getattr(response, "usage", None)) is not None:
+                usage["in"] += getattr(u, "input_tokens", 0) or 0
+                usage["out"] += getattr(u, "output_tokens", 0) or 0
             # Keep the whole assistant turn (text, thinking, tool_use blocks).
             content = response.content
             if is_free(client):  # plain dicts, so a later Claude backup round can replay the history
@@ -643,7 +651,16 @@ async def run_turn(session: Session, user_text: str, mode: AdvisorMode = "beginn
 
             # Independent tools run in parallel; all results go back in ONE
             # user message (the API expects that for parallel tool calls).
-            outcomes = await asyncio.gather(*(_run_tool(session, tu.name, tu.input) for tu in tool_uses))
+            async def timed(tu):
+                t0 = time.perf_counter()
+                out = await _run_tool(session, tu.name, tu.input)
+                return out, round((time.perf_counter() - t0) * 1000)
+
+            timed_outcomes = await asyncio.gather(*(timed(tu) for tu in tool_uses))
+            outcomes = [o for o, _ in timed_outcomes]
+            for tu, (o, ms) in zip(tool_uses, timed_outcomes):
+                tools_trace.append({"name": tu.name, "latency_ms": ms, "status": "error" if o.is_error else "ok",
+                                    "summary": (o.summary or "")[:160]})
 
             tool_results = []
             for tu, outcome in zip(tool_uses, outcomes):
@@ -666,6 +683,10 @@ async def run_turn(session: Session, user_text: str, mode: AdvisorMode = "beginn
             yield {"type": "text", "text": f"\n\n{NFA_FOOTER}"}
 
         yield {"type": "followups", "items": followups or default_followups(user_text)}
+        yield {"type": "trace", "trace": agent_trace.build(
+            model_label=model_label(client), tools_called=tools_trace,
+            total_latency_ms=round((time.perf_counter() - turn_started) * 1000),
+            input_tokens=usage["in"], output_tokens=usage["out"])}
         yield {"type": "done"}
 
     except free_llm.FreeLLMError as exc:

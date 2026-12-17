@@ -4,6 +4,7 @@ No network and no model calls: sources and providers are replaced with fakes.
 """
 
 import asyncio
+import json
 import random
 import uuid
 
@@ -346,3 +347,104 @@ def test_committee_endpoint_requires_login_and_validates(client, monkeypatch):
 
     monkeypatch.setattr(committee, "run", run)
     assert client.post("/api/advisor/committee", json={"coin": "NOPE"}, headers=h).status_code == 404
+
+
+# =============================================================================
+# quant.what_if + POST /api/quant/stress-test
+# =============================================================================
+import quant  # noqa: E402
+
+
+def test_what_if_math_is_exact_per_asset_class():
+    lines = [{"coin_id": "binancecoin", "symbol": "BNB", "usd": 1000.0},
+             {"coin_id": "bitcoin", "symbol": "BTC", "usd": 1000.0},
+             {"coin_id": "tether", "symbol": "USDT", "usd": 500.0}]
+    r = quant.what_if("exchange_collapse", lines)
+    assert (r["before_usd"], r["after_usd"], r["delta_usd"], r["delta_pct"]) == (2500.0, 1580.0, -920.0, -36.8)
+    assert r["worst_hit"] == {"symbol": "BNB", "shock_pct": -70, "delta_usd": -700.0}
+    assert r["est_max_drawdown_pct"] == pytest.approx(36.8 * 1.3)
+    assert [l["after_usd"] for l in r["lines"]] == [300.0, 780.0, 500.0]  # stablecoin holds $1
+
+
+def test_what_if_cents_and_classes():
+    assert quant.asset_class("dogecoin") == "meme" and quant.asset_class("solana") == "alt"
+    assert quant.asset_class("usd-coin") == "stable" and quant.asset_class("ethereum") == "eth"
+    r = quant.what_if("altcoin_winter", [{"coin_id": "solana", "symbol": "SOL", "usd": 33.33}])
+    assert r["delta_usd"] == -20.0 and r["after_usd"] == 13.33  # 33.33 * -60% = -19.998 -> -20.00 cents-exact
+    assert quant.what_if("btc_drop_30", [])["delta_pct"] == 0.0
+    with pytest.raises(KeyError):
+        quant.what_if("moon", [])
+
+
+def test_stress_test_endpoint_demo_then_saved(client):
+    auth_headers = _login(client)
+    r = client.post("/api/quant/stress-test", json={"scenario_id": "btc_drop_30"}, headers=auth_headers)
+    assert r.status_code == 200 and r.json()["portfolio_source"].startswith("Demo")
+    assert r.json()["before_usd"] == 10000.0 and r.json()["delta_usd"] == -3165.0  # 4500*.3+3000*.38+1500*.45
+    alloc = {"investment_amount_usd": 2000, "risk_tolerance": "high", "rationale": "r", "prices_source": "t",
+             "fetched_at": "now", "lines": [
+                 {"coin_id": "dogecoin", "symbol": "DOGE", "name": "Dogecoin", "percent": 50, "usd": 1000,
+                  "price_usd": 0.1, "quantity": 10000, "role": "meme"},
+                 {"coin_id": "bitcoin", "symbol": "BTC", "name": "Bitcoin", "percent": 50, "usd": 1000,
+                  "price_usd": 50000, "quantity": 0.02, "role": "core"}]}
+    assert client.post("/api/portfolios", json={"name": "Mine", "allocation": alloc}, headers=auth_headers).status_code == 201
+    r = client.post("/api/quant/stress-test", json={"scenario_id": "btc_drop_30"}, headers=auth_headers).json()
+    assert r["portfolio_source"] == 'Your saved portfolio "Mine"' and r["delta_usd"] == -850.0
+    assert r["worst_hit"]["symbol"] == "DOGE" and "not financial advice" in r["disclaimer"]
+
+
+def test_stress_test_rejects_bad_input(client):
+    auth_headers = _login(client)
+    assert client.post("/api/quant/stress-test", json={"scenario_id": "moon"}, headers=auth_headers).status_code == 422
+    assert client.post("/api/quant/stress-test", json={"scenario_id": "btc_drop_30", "x": 1},
+                       headers=auth_headers).status_code == 422
+    assert client.post("/api/quant/stress-test", json={"scenario_id": "btc_drop_30"}).status_code == 401
+
+
+# =============================================================================
+# agent_trace + persistence ("How I got this")
+# =============================================================================
+import agent_trace  # noqa: E402
+
+
+def test_trace_tags_and_cost():
+    assert agent_trace.model_tag("OpenRouter · z-ai/glm-5.3:free (free)") == "openrouter:free"
+    assert agent_trace.model_tag("Claude · claude-haiku-5-5") == "claude-haiku"
+    assert agent_trace.model_tag(None) == "rule-fallback"
+    t = agent_trace.build(model_label="Claude · claude-haiku-5-5", total_latency_ms=10,
+                          input_tokens=1_000_000, output_tokens=200_000)
+    assert t["estimated_cost_usd"] == pytest.approx(0.20)  # 0.10 + 0.2 * 0.50
+    assert agent_trace.build(model_label="OpenRouter · x:free", total_latency_ms=1)["estimated_cost_usd"] == 0.0
+    assert agent_trace.build(model_label="Claude · h", total_latency_ms=1, cache_hit=True,
+                             input_tokens=10**6)["estimated_cost_usd"] == 0.0
+
+
+def test_insight_trace_is_stored_then_served_as_cache_hit(client, monkeypatch):
+    h = _login(client)
+
+    async def gen(prefs, prices, news, fg):
+        return "A data-backed insight " * 5, "OpenRouter · z-ai/glm-5.3:free (free)"
+    monkeypatch.setattr(main.dashboard, "generate_insight", gen)
+    first = client.get("/api/dashboard/insight", headers=h).json()
+    tr = first["trace"]
+    assert tr["model_used"] == "openrouter:free" and tr["estimated_cost_usd"] == 0.0
+    assert {s["name"] for s in tr["tools_called"]} >= {"get_prices", "get_news", "get_fear_greed", "write_insight"}
+    again = client.get("/api/dashboard/insight", headers=h).json()
+    assert again["cached"] is True and again["trace"]["cache_hit"] is True
+
+
+def test_chat_trace_persists_with_the_message(client, monkeypatch):
+    h = _login(client)
+
+    async def fake_turn(session, text, mode):
+        yield {"type": "text", "text": "Hi."}
+        yield {"type": "trace", "trace": agent_trace.build(model_label="OpenRouter · m:free", total_latency_ms=42,
+                                                          tools_called=[{"name": "get_fear_greed", "latency_ms": 7,
+                                                                         "status": "ok", "summary": "50"}])}
+        yield {"type": "done"}
+    monkeypatch.setattr(main.agent, "run_turn", fake_turn)
+    body = client.post("/api/chat", json={"message": "hello"}, headers=h).text
+    sid = json.loads(body.split("data: ", 2)[1].strip())["session"]["id"]
+    msgs = client.get(f"/api/sessions/{sid}/messages", headers=h).json()
+    assert msgs[1]["trace"]["total_latency_ms"] == 42 and msgs[1]["trace"]["tools_called"][0]["name"] == "get_fear_greed"
+    assert msgs[0]["trace"] is None  # the user's own message has none

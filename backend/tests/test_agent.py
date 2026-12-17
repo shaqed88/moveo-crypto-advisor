@@ -35,7 +35,11 @@ def test_tool_loop_fetches_data_and_streams_answer(monkeypatch):
     events = collect(agent, session, "price of btc?")
     types = [e["type"] for e in events]
 
-    assert types == ["tool_start", "coins", "tool_end", "text", "followups", "done"]
+    assert types == ["tool_start", "coins", "tool_end", "text", "followups", "trace", "done"]
+    tr = events[5]["trace"]  # "How I got this"
+    assert set(tr) == {"model_used", "model_label", "tools_called", "total_latency_ms", "estimated_cost_usd", "cache_hit"}
+    assert tr["tools_called"][0]["name"] == "get_coin_price_and_metrics" and tr["tools_called"][0]["status"] == "ok"
+    assert tr["tools_called"][0]["latency_ms"] >= 0 and tr["cache_hit"] is False
     assert events[2]["ok"] is True
     assert events[2]["summary"] == "Fetched live BTC prices"
     assert "bitcoin" in session.referenced_coins

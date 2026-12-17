@@ -1,3 +1,4 @@
+import TracePanel from "../TracePanel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAffinity, getAnomalies, getDashboard, getInsight, getMeme, sendVote } from "../../api";
 import { changeClass, formatPct, formatUsd, timeAgo } from "../../format";
@@ -220,6 +221,7 @@ export default function DashboardView({ user, onAsk }) {
       return (
         <>
           <blockquote className="flex-1 text-[15px] leading-relaxed text-slate-200">{insight.content}</blockquote>
+          <TracePanel trace={insight.trace} />
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
             <p className="text-[11px] text-slate-500">
               {insight.pending && <span className="live-dot mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" />}

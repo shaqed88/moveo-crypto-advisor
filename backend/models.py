@@ -78,6 +78,8 @@ class ChatMessage(Base):
     suggested_followups: Mapped[list[str]] = mapped_column(JSON, default=list)
     # {allocation, news} - typed tool data so the cards re-render on reload
     attachments: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # "How I got this": model, tools with latency, total latency, cost (nullable: added by auto-migration)
+    trace: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     session: Mapped[ChatSession] = relationship(back_populates="messages")
@@ -114,6 +116,7 @@ class DailyInsight(Base):
     prefs_hash: Mapped[str] = mapped_column(String(16))
     content: Mapped[str] = mapped_column(Text)
     model: Mapped[str] = mapped_column(String(80))  # which provider/model wrote it
+    trace: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)  # how it was generated
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

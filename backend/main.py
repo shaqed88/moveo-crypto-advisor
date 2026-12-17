@@ -67,11 +67,13 @@ from sqlalchemy.exc import IntegrityError  # noqa: E402
 from sqlalchemy.orm import Session as DB  # noqa: E402
 
 import agent  # noqa: E402
+import agent_trace  # noqa: E402
 import committee  # noqa: E402
 import dashboard  # noqa: E402
 import database  # noqa: E402
 import meme_service  # noqa: E402
 import news_aggregator  # noqa: E402
+import quant  # noqa: E402
 import recommender  # noqa: E402
 import redteam  # noqa: E402
 import tools  # noqa: E402
@@ -87,6 +89,7 @@ from schemas import (  # noqa: E402
     BacktestInput,
     ChatRequest,
     CommitteeIn,
+    StressTestIn,
     CoinSnapshot,
     LoginIn,
     MessageOut,
@@ -497,16 +500,37 @@ def _fresh_insight(db: DB, user_id: int, day: str, phash: str) -> DailyInsight |
 
 
 async def _generate_insight(user_id: int, prefs: Preferences, day: str, phash: str) -> DailyInsight:
+    started = time.perf_counter()
+    steps: list[dict] = []
+
+    async def timed(name: str, coro):
+        t0 = time.perf_counter()
+        try:
+            out = await coro
+            steps.append({"name": name, "latency_ms": round((time.perf_counter() - t0) * 1000), "status": "ok",
+                          "summary": "live data"})
+            return out
+        except Exception as exc:  # noqa: BLE001 - recorded in the trace, the insight still renders
+            steps.append({"name": name, "latency_ms": round((time.perf_counter() - t0) * 1000), "status": "error",
+                          "summary": type(exc).__name__})
+            return exc
+
     prices, news, fear_greed = await asyncio.gather(
-        dashboard.get_prices(prefs), dashboard.get_news(prefs), tools.get_fear_greed(), return_exceptions=True)
+        timed("get_prices", dashboard.get_prices(prefs)), timed("get_news", dashboard.get_news(prefs)),
+        timed("get_fear_greed", tools.get_fear_greed()))
+    t0 = time.perf_counter()
     content, model = await dashboard.generate_insight(
         prefs, None if isinstance(prices, Exception) else prices, None if isinstance(news, Exception) else news,
         None if isinstance(fear_greed, Exception) else fear_greed)
+    steps.append({"name": "write_insight", "latency_ms": round((time.perf_counter() - t0) * 1000), "status": "ok",
+                  "summary": model})
+    gen_trace = agent_trace.build(model_label=model, tools_called=steps,
+                                  total_latency_ms=round((time.perf_counter() - started) * 1000))
     with SessionLocal() as db:
         row = db.scalar(select(DailyInsight).where(DailyInsight.user_id == user_id, DailyInsight.day == day))
         if row is None:
             row = DailyInsight(user_id=user_id, day=day)
-        row.prefs_hash, row.content, row.model = phash, content, model
+        row.prefs_hash, row.content, row.model, row.trace = phash, content, model, gen_trace
         row.created_at = datetime.now(timezone.utc)
         db.add(row)
         try:
@@ -574,12 +598,18 @@ async def _instant_insight(prefs: Preferences) -> dict:
                                          None if isinstance(fg, Exception) else fg)
     return {"id": f"instant-{dashboard.today()}", "day": dashboard.today(), "content": text_,
             "model": "Instant preview (rules + live data) · AI insight on its way",
-            "created_at": datetime.now(timezone.utc).isoformat(), "cached": False, "pending": True}
+            "created_at": datetime.now(timezone.utc).isoformat(), "cached": False, "pending": True,
+            "trace": agent_trace.build(model_label=None, total_latency_ms=round(INSIGHT_WAIT_S * 1000),
+                                       tools_called=[{"name": "rule_based_preview", "latency_ms": 0, "status": "ok",
+                                                      "summary": "AI model still writing; rules + live prices"}])}
 
 
 def _insight_out(row: DailyInsight, *, cached: bool) -> dict:
+    tr = dict(row.trace or agent_trace.build(model_label=row.model, total_latency_ms=0))
+    if cached:  # served from the database: no model call, no cost
+        tr.update(cache_hit=True, estimated_cost_usd=0.0)
     return {"id": f"insight-{row.id}", "day": row.day, "content": row.content, "model": row.model,
-            "created_at": row.created_at.isoformat(), "cached": cached}
+            "created_at": row.created_at.isoformat(), "cached": cached, "trace": tr}
 
 
 def _my_votes(db: DB, user: User) -> list[FeedbackVote]:
@@ -729,7 +759,7 @@ async def chat(req: ChatRequest, user: User = Depends(get_current_user),
         # One message's worth of data, collected from the events for saving
         text, steps, news_items, allocation, followups = [], {}, [], None, []
         quant_cards: dict[str, dict] = {}  # risk / backtest / stress widgets
-        new_profile, done = None, False
+        new_profile, done, turn_trace = None, False, None
         started, first_token = time.perf_counter(), None
 
         async with session.lock:
@@ -755,13 +785,15 @@ async def chat(req: ChatRequest, user: User = Depends(get_current_user),
                     followups = event["items"]
                 elif kind == "profile":
                     new_profile = event["profile"]
+                elif kind == "trace":
+                    turn_trace = event["trace"]
                 elif kind == "done":
                     done = True
                 yield f"data: {json.dumps(event, default=str)}\n\n"
 
         CHAT_LATENCY.append((first_token, round((time.perf_counter() - started) * 1000)))
         _save_turn(user_id, chat_id, is_new, done, req.message, "".join(text), list(steps.values()),
-                   followups, {"news": news_items, "allocation": allocation, **quant_cards}, new_profile)
+                   followups, {"news": news_items, "allocation": allocation, **quant_cards}, new_profile, turn_trace)
 
     return StreamingResponse(
         event_stream(),
@@ -770,7 +802,8 @@ async def chat(req: ChatRequest, user: User = Depends(get_current_user),
     )
 
 
-def _save_turn(user_id, chat_id, is_new, done, question, answer, steps, followups, cards, new_profile) -> None:
+def _save_turn(user_id, chat_id, is_new, done, question, answer, steps, followups, cards, new_profile,
+               turn_trace=None) -> None:
     """Persist a finished turn. A failed turn is not saved (the agent rolled it back too);
     a brand-new thread whose first turn failed is removed."""
     # Its own DB session: the request's session may already be closed while streaming.
@@ -788,7 +821,7 @@ def _save_turn(user_id, chat_id, is_new, done, question, answer, steps, followup
         db.add_all([
             ChatMessage(session_id=chat_id, role="user", content=question),
             ChatMessage(session_id=chat_id, role="assistant", content=answer, tool_steps=steps,
-                        suggested_followups=followups, attachments=attachments),
+                        suggested_followups=followups, attachments=attachments, trace=turn_trace),
         ])
         chat_row.updated_at = datetime.now(timezone.utc)
         if new_profile:
@@ -801,6 +834,18 @@ def _save_turn(user_id, chat_id, is_new, done, question, answer, steps, followup
 # ---------------------------------------------------------------------------
 # Saved portfolios
 # ---------------------------------------------------------------------------
+@app.post("/api/quant/stress-test")
+def what_if_stress_test(body: StressTestIn, user: User = Depends(get_current_user), db: DB = Depends(get_db)) -> dict:
+    """A what-if shock on the user's latest saved portfolio (or the demo split). Pure quant.py math."""
+    saved = db.scalars(select(SavedPortfolio).where(SavedPortfolio.user_id == user.id)
+                       .order_by(SavedPortfolio.created_at.desc(), SavedPortfolio.id.desc()).limit(1)).first()
+    lines = [{"coin_id": l["coin_id"], "symbol": l["symbol"], "usd": float(l["usd"])}
+             for l in ((saved.allocation_data or {}).get("lines") or [])] if saved else []
+    source = f"Your saved portfolio \"{saved.name}\"" if lines else "Demo portfolio ($10,000, medium risk)"
+    result = quant.what_if(body.scenario_id, lines or quant.DEMO_PORTFOLIO)
+    return {**result, "portfolio_source": source, "disclaimer": committee.DISCLAIMER}
+
+
 @app.get("/api/portfolios", response_model=list[PortfolioOut])
 def list_portfolios(user: User = Depends(get_current_user), db: DB = Depends(get_db)) -> list[SavedPortfolio]:
     return list(db.scalars(select(SavedPortfolio).where(SavedPortfolio.user_id == user.id)

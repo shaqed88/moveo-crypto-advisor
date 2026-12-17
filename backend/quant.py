@@ -296,3 +296,86 @@ def stress_test(lines: list[dict]) -> dict:
                         "value_after_usd": round(total + impact, 2), "lines": rows})
     return {"portfolio_value_usd": total, "scenarios": results,
             "note": "Instant hypothetical shocks to today's holdings. Stablecoins are assumed to hold $1."}
+
+
+# ---------------------------------------------------------------------------
+# 4. "What-If" stress scenarios (POST /api/quant/stress-test)
+#    Per-asset-class shocks: a crash does not hit BTC, ETH, meme coins and exchange
+#    tokens equally. Every number here is deterministic Python; the LLM never does this math.
+# ---------------------------------------------------------------------------
+EXCHANGE_TOKENS = {"binancecoin", "okb", "crypto-com-chain", "leo-token", "kucoin-shares", "bitget-token",
+                   "gatechain-token", "huobi-token", "ftx-token"}
+MEME_COINS = {"dogecoin", "shiba-inu", "pepe", "bonk", "dogwifcoin", "floki", "brett", "popcat"}
+
+
+def asset_class(coin_id: str) -> str:
+    if coin_id in STABLECOINS:
+        return "stable"
+    if coin_id in ("bitcoin", "wrapped-bitcoin"):
+        return "btc"
+    if coin_id in ("ethereum", "staked-ether", "weth"):
+        return "eth"
+    if coin_id in EXCHANGE_TOKENS:
+        return "exchange"
+    if coin_id in MEME_COINS:
+        return "meme"
+    return "alt"
+
+
+# shocks: % change per asset class. overshoot: how far the path typically falls below the
+# settled level before stabilising (an assumption, stated in the response).
+WHAT_IF: dict[str, dict] = {
+    "btc_drop_30": {
+        "name": "BTC −30%", "icon": "📉", "overshoot": 1.2,
+        "description": "Bitcoin falls 30%. Higher-beta coins usually fall harder than BTC itself.",
+        "shocks": {"btc": -30, "eth": -38, "alt": -45, "meme": -55, "exchange": -40, "stable": 0}},
+    "rate_hike_shock": {
+        "name": "Rate-hike shock", "icon": "🏦", "overshoot": 1.15,
+        "description": "A surprise interest-rate hike pulls money out of risky assets across the board.",
+        "shocks": {"btc": -12, "eth": -16, "alt": -22, "meme": -30, "exchange": -18, "stable": 0}},
+    "exchange_collapse": {
+        "name": "Exchange collapse", "icon": "🏚", "overshoot": 1.3,
+        "description": "A major exchange fails (FTX-style): its own token is wiped out and trust drains from the market.",
+        "shocks": {"btc": -22, "eth": -28, "alt": -35, "meme": -45, "exchange": -70, "stable": 0}},
+    "altcoin_winter": {
+        "name": "Altcoin winter", "icon": "❄", "overshoot": 1.1,
+        "description": "Capital rotates into BTC: Bitcoin dips a little, altcoins and meme coins bleed for months.",
+        "shocks": {"btc": -10, "eth": -35, "alt": -60, "meme": -75, "exchange": -50, "stable": 0}},
+}
+
+DEMO_PORTFOLIO = [  # used when the user has no saved portfolio: the medium-risk split of $10,000
+    {"coin_id": "bitcoin", "symbol": "BTC", "usd": 4500.0},
+    {"coin_id": "ethereum", "symbol": "ETH", "usd": 3000.0},
+    {"coin_id": "solana", "symbol": "SOL", "usd": 1500.0},
+    {"coin_id": "usd-coin", "symbol": "USDC", "usd": 1000.0},
+]
+
+
+def what_if(scenario_id: str, lines: list[dict]) -> dict:
+    """lines: [{coin_id, symbol, usd}]. Exact cents; raises KeyError for an unknown scenario."""
+    sc = WHAT_IF[scenario_id]
+    before_cents = sum(round(l["usd"] * 100) for l in lines)
+    rows, delta_cents = [], 0
+    for l in lines:
+        cls = asset_class(l["coin_id"])
+        pct = sc["shocks"][cls]
+        usd_cents = round(l["usd"] * 100)
+        change = round(usd_cents * pct / 100)
+        delta_cents += change
+        rows.append({"symbol": l["symbol"], "coin_id": l["coin_id"], "asset_class": cls, "shock_pct": pct,
+                     "before_usd": usd_cents / 100, "after_usd": (usd_cents + change) / 100,
+                     "delta_usd": change / 100})
+    before, after = before_cents / 100, (before_cents + delta_cents) / 100
+    delta_pct = round(delta_cents / before_cents * 100, 2) if before_cents else 0.0
+    worst = min(rows, key=lambda r: (r["delta_usd"], r["shock_pct"])) if rows else None
+    est_mdd = round(min(abs(min(delta_pct, 0.0)) * sc["overshoot"], 100.0), 2)
+    return {
+        "scenario": {"id": scenario_id, "name": sc["name"], "icon": sc["icon"], "description": sc["description"],
+                     "shocks": sc["shocks"]},
+        "before_usd": before, "after_usd": after, "delta_usd": delta_cents / 100, "delta_pct": delta_pct,
+        "worst_hit": worst and {k: worst[k] for k in ("symbol", "shock_pct", "delta_usd")},
+        "est_max_drawdown_pct": est_mdd,
+        "lines": rows,
+        "assumptions": (f"Instant shocks by asset class; stablecoins hold $1. Max drawdown assumes the path "
+                        f"overshoots the settled loss by {round((sc['overshoot'] - 1) * 100)}% before stabilising."),
+    }

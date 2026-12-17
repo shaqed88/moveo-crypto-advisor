@@ -64,6 +64,8 @@ export const getMeme = (exclude, excludeIds = []) =>
 export const getAffinity = () => request("/api/dashboard/affinity");
 // Deep Committee Analysis: Bull vs Bear vs Quant + a verdict for my profile
 export const runCommittee = (coin) => request("/api/advisor/committee", { method: "POST", body: { coin } });
+export const runStressTest = (scenarioId) =>
+  request("/api/quant/stress-test", { method: "POST", body: { scenario_id: scenarioId } });
 // vote: 1 = 👍, -1 = 👎, 0 = remove. item = what was shown (stored with the vote for training).
 export const sendVote = (section, itemId, vote, item = {}) =>
   request("/api/dashboard/vote", { method: "POST", body: { section, item_id: itemId, vote, item } });

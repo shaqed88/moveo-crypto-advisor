@@ -3,6 +3,7 @@ import { getBacktest, getRisk, getStress } from "../../api";
 import BacktestChart from "./BacktestChart";
 import { Diversification, MetricCards } from "./RiskMetrics";
 import StressTest from "./StressTest";
+import WhatIfCard from "./WhatIfCard";
 
 function Toggle({ options, value, onChange }) {
   return (
@@ -160,6 +161,10 @@ export default function QuantLab({ amount, risk, onRisk }) {
       <Panel title="Stress test" subtitle="One click: the exact dollar impact of a macro shock on today's holdings" loading={loading.stress}>
         {err("stress")}
         {data.stress ? <StressTest stress={data.stress} /> : !errors.stress && <Skeleton h={160} />}
+      </Panel>
+
+      <Panel title="What-If stress test" subtitle="Shocks by asset class on your latest saved portfolio · computed in quant.py, not by the AI">
+        <WhatIfCard />
       </Panel>
     </div>
   );

@@ -34,6 +34,7 @@ const fromDb = (m) => ({
   backtest: m.attachments?.backtest || null,
   stress: m.attachments?.stress || null,
   followups: m.suggested_followups || [],
+  trace: m.trace || null,
 });
 
 export default function App() {
@@ -185,6 +186,9 @@ export default function App() {
           break;
         case "followups":
           patchLast((m) => ({ ...m, followups: ev.items }));
+          break;
+        case "trace": // "How I got this": model, tool timings, latency, cost
+          patchLast((m) => ({ ...m, trace: ev.trace }));
           break;
         case "profile": // the agent learned something from the chat (the server saved it)
           setUser((u) => ({ ...u, profile: { ...u.profile, ...ev.profile } }));
