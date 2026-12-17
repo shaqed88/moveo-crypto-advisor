@@ -259,3 +259,39 @@ def test_old_database_gets_new_columns_on_startup(tmp_path, monkeypatch):
 def test_health_checks_the_database(client):
     body = client.get("/api/health").json()
     assert body["ok"] and body["database"] == "sqlite"
+
+
+def test_openrouter_request_uses_free_model_fallback_list(monkeypatch):
+    import asyncio
+
+    sent = {}
+
+    class FakeResp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"model": "google/gemma-4-31b-it:free",
+                    "choices": [{"message": {"content": "**HODLers:** a calm week is a good time to review your plan."}}]}
+
+    class FakeClient:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, headers, json):
+            sent.update(url=url, auth=headers["Authorization"], body=json)
+            return FakeResp()
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(dashboard.httpx, "AsyncClient", FakeClient)
+    text, label = asyncio.run(dashboard._openrouter("context"))
+    assert sent["url"].startswith("https://openrouter.ai/") and sent["auth"] == "Bearer test-key"
+    assert all(m.endswith(":free") or m == "openrouter/free" for m in sent["body"]["models"])
+    assert text.startswith("HODLers:")  # markdown stripped
+    assert label == "OpenRouter · google/gemma-4-31b-it:free (free)"

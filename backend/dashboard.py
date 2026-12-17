@@ -163,7 +163,10 @@ def pick_meme(prefs: Preferences, exclude: str | None = None, downvoted: set[str
 # AI Insight of the Day
 # ---------------------------------------------------------------------------
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-OPENROUTER_MODEL = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
+# Free models come and go on OpenRouter, so send a list: OpenRouter tries them in order
+# ("models" fallback routing). "openrouter/free" is their router to any free model that is up.
+OPENROUTER_MODELS = [m.strip() for m in os.getenv(
+    "OPENROUTER_MODELS", "google/gemma-4-31b-it:free,z-ai/glm-5.3:free,openrouter/free").split(",") if m.strip()]
 
 INSIGHT_SYSTEM = (
     "You write the 'AI Insight of the Day' for a crypto dashboard. Write 3 or 4 short sentences, "
@@ -202,12 +205,14 @@ async def _openrouter(context: str) -> tuple[str, str]:
         raise RuntimeError("no OPENROUTER_API_KEY")
     async with httpx.AsyncClient(timeout=25) as client:
         resp = await client.post(OPENROUTER_URL, headers={"Authorization": f"Bearer {key}"}, json={
-            "model": OPENROUTER_MODEL, "max_tokens": 250, "temperature": 0.6,
+            "models": OPENROUTER_MODELS[:3], "max_tokens": 400, "temperature": 0.6,
             "messages": [{"role": "system", "content": INSIGHT_SYSTEM}, {"role": "user", "content": context}],
         })
         resp.raise_for_status()
-        text = resp.json()["choices"][0]["message"]["content"]
-    return _clean_insight(text), f"OpenRouter · {OPENROUTER_MODEL}"
+        data = resp.json()
+        text = data["choices"][0]["message"]["content"]
+    # Label with the model that actually answered (free models are tagged ":free")
+    return _clean_insight(text), f"OpenRouter · {data.get('model') or OPENROUTER_MODELS[0]} (free)"
 
 
 async def _claude(context: str) -> tuple[str, str]:
