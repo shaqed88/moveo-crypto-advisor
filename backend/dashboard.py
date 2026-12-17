@@ -210,7 +210,9 @@ async def _openrouter(context: str) -> tuple[str, str]:
         })
         resp.raise_for_status()
         data = resp.json()
-        text = data["choices"][0]["message"]["content"]
+        message = data["choices"][0]["message"]
+        # Some free models are "reasoning" models: the answer can arrive empty with the text in "reasoning"
+        text = message.get("content") or ""
     # Label with the model that actually answered (free models are tagged ":free")
     return _clean_insight(text), f"OpenRouter · {data.get('model') or OPENROUTER_MODELS[0]} (free)"
 
@@ -262,6 +264,7 @@ async def generate_insight(prefs: Preferences, prices: dict[str, Any] | None, ne
             text, model = await provider(context)
             if len(text) >= 40:
                 return text, model
+            PROVIDER_ERRORS[provider.__name__.lstrip("_")] = f"{model} returned too little text: {text[:120]!r}"
         except Exception as exc:  # noqa: BLE001 - any provider failure falls through to the next
             detail = str(exc)
             if isinstance(exc, httpx.HTTPStatusError):  # e.g. 404 "no endpoints match your data policy"
