@@ -31,6 +31,9 @@ Protected (Authorization: Bearer <JWT>)
   POST   /api/chat                        one turn, streamed as Server-Sent Events, then saved
   GET/POST /api/portfolios, DELETE /api/portfolios/{id}
   POST   /api/guardrails/audit            live red-team audit, streamed (runs real model calls)
+  POST   /api/advisor/committee           Bull vs Bear vs Quant committee on one coin, + a verdict
+  GET    /api/dashboard/affinity          what the feedback engine learned from my votes
+  GET    /api/market/anomalies            unusual moves flagged by the Z-score scanner (public)
 """
 
 from __future__ import annotations
@@ -64,10 +67,15 @@ from sqlalchemy.exc import IntegrityError  # noqa: E402
 from sqlalchemy.orm import Session as DB  # noqa: E402
 
 import agent  # noqa: E402
+import committee  # noqa: E402
 import dashboard  # noqa: E402
 import database  # noqa: E402
+import meme_service  # noqa: E402
+import news_aggregator  # noqa: E402
+import recommender  # noqa: E402
 import redteam  # noqa: E402
 import tools  # noqa: E402
+import worker  # noqa: E402
 from auth import (  # noqa: E402
     create_token, find_user, get_current_user, hash_password, username_from_email, verify_password,
 )
@@ -78,6 +86,7 @@ from schemas import (  # noqa: E402
     AuthResponse,
     BacktestInput,
     ChatRequest,
+    CommitteeIn,
     CoinSnapshot,
     LoginIn,
     MessageOut,
@@ -101,27 +110,23 @@ from seed import DEMO_USERNAME, seed_demo_account  # noqa: E402
 
 logger = logging.getLogger("advisor.api")
 STARTED_AT = time.time()
+demo_user_id: int | None = None  # read by worker.precompute_insights
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    global demo_user_id
     database.init_db()
     with SessionLocal() as db:
         seed_demo_account(db)
         demo = find_user(db, DEMO_USERNAME)
-    warm = asyncio.create_task(_keep_demo_insight_ready(demo.id)) if demo and _prewarm_on() else None
+        demo_user_id = demo.id if demo else None
+    # One in-process scheduler: anomaly scan every 15 min, insights pre-computed hourly
+    # (the demo account's is written right after midnight UTC, before any reviewer opens it)
+    worker.start()
     yield
-    if warm:
-        warm.cancel()
+    worker.stop()
     await tools.close_client()
-
-
-async def _keep_demo_insight_ready(user_id: int) -> None:
-    """The keepalive cron keeps this server up, so checking every 20 minutes means the demo
-    account's insight is written soon after midnight UTC, before any reviewer opens it."""
-    while True:
-        await prewarm_insight(user_id)
-        await asyncio.sleep(20 * 60)
 
 
 app = FastAPI(title="CryptoAdvisor AI", lifespan=lifespan)
@@ -167,16 +172,47 @@ async def market(limit: int = Query(20, ge=1, le=50)) -> list[CoinSnapshot]:
     return coins
 
 
+NEWS_FILTER = r"^[A-Za-z0-9 _-]+$"
+
+
+@app.get("/api/market/anomalies")
+async def market_anomalies(limit: int = Query(5, ge=1, le=20)) -> dict:
+    """Coins moving unusually (|z| >= 2.5 vs the top 50), from the background Z-score scanner.
+    If the scheduler has not run recently (fresh start), scan now: one cached market call."""
+    last = worker._state["last_scan_at"]
+    if last is None or (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() > 20 * 60:
+        await worker.anomaly_scan()
+    return {"anomalies": await asyncio.to_thread(worker.recent_alerts, 24, limit),
+            "last_scan_at": worker._state["last_scan_at"], "threshold_z": worker.Z_THRESHOLD,
+            "universe": f"top {worker.SCAN_UNIVERSE} coins by market cap"}
+
+
 @app.get("/api/news", response_model=list[NewsArticle])
 async def news(
     category: str = Query("ALL", min_length=1, max_length=20, pattern=r"^[A-Za-z0-9_-]+$"),
-    limit: int = Query(9, ge=1, le=20),
+    limit: int = Query(9, ge=1, le=30),
+    source: str = Query("ALL", min_length=1, max_length=30, pattern=NEWS_FILTER),
+    coin: str = Query("ALL", min_length=1, max_length=10, pattern=NEWS_FILTER),
+    sentiment: str = Query("ALL", pattern=r"^(ALL|Bullish|Bearish|Neutral)$"),
 ) -> list[NewsArticle]:
+    """Multi-source news (CryptoCompare + 4 RSS feeds), deduplicated, filterable."""
     try:
-        _, articles = await tools.get_crypto_news(category, limit)
+        data = await news_aggregator.get_news(source=source, coin=coin, sentiment_label=sentiment,
+                                              category=category, limit=limit)
     except tools.MarketDataError as exc:
         raise HTTPException(503, f"News temporarily unavailable ({exc}).") from exc
-    return articles
+    return [NewsArticle(**{k: a[k] for k in ("title", "source", "published_at", "summary", "url", "categories",
+                                              "id", "coins", "sentiment")}) for a in data["articles"]]
+
+
+@app.get("/api/news/sources")
+async def news_sources() -> dict:
+    """Which feeds answered on the last refresh (for the source filter and /api/system)."""
+    try:
+        data = await news_aggregator.fetch_all()
+    except tools.MarketDataError:
+        return {"sources": {}}
+    return {"sources": data["sources"]}
 
 
 @app.post("/api/portfolio", response_model=PortfolioAllocation)
@@ -221,6 +257,18 @@ async def quant_backtest(body: BacktestInput) -> dict:
                                                    body.window_days, body.frequency)
     except tools.MarketDataError as exc:
         raise HTTPException(503, f"Price history temporarily unavailable ({exc}).") from exc
+
+
+@app.post("/api/advisor/committee")
+async def advisor_committee(body: CommitteeIn, user: User = Depends(get_current_user)) -> dict:
+    """Deep Committee Analysis: Bull + Bear agents (LLM), a Quant agent (code), a Chief verdict."""
+    profile = {**_profile(user).model_dump(), "investor_type": user.investor_type}
+    try:
+        return await committee.run(body.coin, profile)
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except tools.MarketDataError as exc:
+        raise HTTPException(503, f"Market data temporarily unavailable ({exc}).") from exc
 
 
 @app.post("/api/quant/stress")
@@ -270,6 +318,8 @@ async def system() -> dict:
         "version": (os.getenv("RENDER_GIT_COMMIT") or "local")[:7],
         "insight_provider_errors": dashboard.PROVIDER_ERRORS,
         "insight_provider_last_ok": dashboard.PROVIDER_LAST_OK,
+        "scheduler": worker.status(),
+        "news_sources": news_aggregator._cache.get("sources") or {},
         "uptime_s": round(time.time() - STARTED_AT),
         "providers": tools.TELEMETRY,
         "cache_entries": len(tools._cache._data),
@@ -398,17 +448,30 @@ async def get_dashboard(exclude_meme: str | None = Query(default=None, max_lengt
         "date": dashboard.today(),
         "preferences": prefs.model_dump(),
         "prices": _section_result(prices),
-        "news": _section_result(news),
+        "news": _section_result(dashboard.personalize_news(news, _affinity(db, user))),
         "sentiment": None if isinstance(fear_greed, Exception) else fear_greed.model_dump(),
-        "meme": dashboard.pick_meme(prefs, exclude_meme, _downvoted_memes(db, user)),
+        "meme": meme_service.pick(prefs, exclude_ids=[exclude_meme] if exclude_meme else [],
+                                  downvoted=_downvoted_memes(db, user), affinity=_affinity(db, user),
+                                  fear_greed_value=None if isinstance(fear_greed, Exception) else fear_greed.value),
         "votes": [_vote_out(v).model_dump(mode="json") for v in _my_votes(db, user)],
     }
 
 
 @app.get("/api/dashboard/meme")
-def next_meme(exclude: str | None = Query(default=None, max_length=64),
-              user: User = Depends(get_current_user), db: DB = Depends(get_db)) -> dict:
-    return dashboard.pick_meme(_dashboard_prefs(user), exclude, _downvoted_memes(db, user))
+async def next_meme(exclude: str | None = Query(default=None, max_length=64),
+                    exclude_ids: str | None = Query(default=None, max_length=2000,
+                                                    description="comma-separated ids already seen this session"),
+                    user: User = Depends(get_current_user), db: DB = Depends(get_db)) -> dict:
+    """Next meme: matched to my investor type, today's Fear & Greed mood, my coins and my votes;
+    never one I saw this session (exclude_ids) or voted down. match_reason says why it was picked."""
+    seen = [i for i in (exclude_ids or "").split(",") if i][:60] + ([exclude] if exclude else [])
+    try:
+        fg = (await tools.get_fear_greed()).value
+    except Exception:  # noqa: BLE001 - mood is a bonus, not a requirement
+        fg = None
+    return await meme_service.pick_live(_dashboard_prefs(user), exclude_ids=seen,
+                                        downvoted=_downvoted_memes(db, user), affinity=_affinity(db, user),
+                                        fear_greed_value=fg)
 
 
 # --- AI Insight of the Day ------------------------------------------------------------
@@ -489,7 +552,25 @@ async def daily_insight(user: User = Depends(get_current_user), db: DB = Depends
     if row is not None:
         return _insight_out(row, cached=True)
     # shield: if this browser tab closes, the shared generation still finishes for the next request
-    return _insight_out(await asyncio.shield(_insight_task(user.id, prefs)), cached=False)
+    task = _insight_task(user.id, prefs)
+    try:
+        return _insight_out(await asyncio.wait_for(asyncio.shield(task), INSIGHT_WAIT_S), cached=False)
+    except asyncio.TimeoutError:
+        # The model is slow today: answer now from rules + live numbers, the AI one replaces it soon
+        return await _instant_insight(prefs)
+
+
+INSIGHT_WAIT_S = float(os.getenv("INSIGHT_WAIT_S", "4"))
+
+
+async def _instant_insight(prefs: Preferences) -> dict:
+    prices, fg = await asyncio.gather(asyncio.wait_for(dashboard.get_prices(prefs), 3),
+                                      asyncio.wait_for(tools.get_fear_greed(), 3), return_exceptions=True)
+    text_ = dashboard.rule_based_insight(prefs, None if isinstance(prices, Exception) else prices,
+                                         None if isinstance(fg, Exception) else fg)
+    return {"id": f"instant-{dashboard.today()}", "day": dashboard.today(), "content": text_,
+            "model": "Instant preview (rules + live data) · AI insight on its way",
+            "created_at": datetime.now(timezone.utc).isoformat(), "cached": False, "pending": True}
 
 
 def _insight_out(row: DailyInsight, *, cached: bool) -> dict:
@@ -510,10 +591,19 @@ def _vote_out(v: FeedbackVote) -> VoteOut:
 def vote(body: VoteIn, user: User = Depends(get_current_user), db: DB = Depends(get_db)) -> dict:
     row = db.scalar(select(FeedbackVote).where(FeedbackVote.user_id == user.id, FeedbackVote.section == body.section,
                                                FeedbackVote.item_id == body.item_id))
+    # Online learning: take the old vote back (if any), then learn from the new one
+    state = _affinity(db, user)
+    if row is not None:
+        old_item = (row.context_snapshot or {}).get("item") or {}
+        state = recommender.update(state, recommender.features(row.section, old_item), row.vote, undo=True)
+    if body.vote != 0:
+        state = recommender.update(state, recommender.features(body.section, body.item), body.vote)
+    user.affinity_weights = state  # a new dict, so SQLAlchemy sees the JSON change
+
     if body.vote == 0:
         if row is not None:
             db.delete(row)
-            db.commit()
+        db.commit()
         return {"section": body.section, "item_id": body.item_id, "vote": 0}
 
     # Freeze who the user was and what they saw: a complete training example on its own.
@@ -530,6 +620,26 @@ def vote(body: VoteIn, user: User = Depends(get_current_user), db: DB = Depends(
         db.rollback()
         raise HTTPException(409, "Vote already recorded, try again.") from None
     return _vote_out(row).model_dump(mode="json")
+
+
+def _affinity(db: DB, user: User) -> dict:
+    """The user's learned state. Users who voted before the engine existed get it rebuilt
+    from their stored votes once (every vote row keeps the item it was about)."""
+    if user.affinity_weights is None:
+        rows = db.scalars(select(FeedbackVote).where(FeedbackVote.user_id == user.id))
+        user.affinity_weights = recommender.rebuild(
+            (v.section, (v.context_snapshot or {}).get("item") or {}, v.vote) for v in rows)
+    return user.affinity_weights
+
+
+@app.get("/api/dashboard/affinity")
+def affinity(user: User = Depends(get_current_user), db: DB = Depends(get_db)) -> dict:
+    """What the feedback engine has learned about this user so far."""
+    fresh = user.affinity_weights is None
+    out = recommender.summary(_affinity(db, user))
+    if fresh:
+        db.commit()  # save the rebuilt state, so it is not recomputed on every call
+    return out
 
 
 @app.get("/api/dashboard/votes", response_model=list[VoteOut])

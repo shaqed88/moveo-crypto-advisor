@@ -27,6 +27,8 @@ from typing import Any
 
 import httpx
 
+import news_aggregator
+import recommender
 import tools
 from schemas import Preferences
 
@@ -122,43 +124,56 @@ def matched_assets(prefs: Preferences, *texts: str) -> list[str]:
             if any(re.search(rf"\b{re.escape(w)}\b", blob) for w in ASSET_KEYWORDS[a])]
 
 
-async def get_news(prefs: Preferences, limit: int = 6) -> dict[str, Any]:
+NEWS_CANDIDATES = 24  # the feed's newest stories the personal ranking chooses from
+
+
+async def get_news(prefs: Preferences, limit: int = NEWS_CANDIDATES) -> dict[str, Any]:
+    """Newest stories from all sources, those about my assets first. personalize_news() then
+    re-ranks them with what the feedback engine learned and keeps the top few."""
     try:
-        payload, articles = await tools.get_crypto_news("ALL", 40)
-        if not articles:
+        data = await news_aggregator.fetch_all()
+        if not data["articles"]:
             raise tools.MarketDataError("empty feed")
         items = [{
-            "id": item_key(a.url or a.title), "title": a.title, "source": a.source, "url": a.url,
-            "summary": a.summary, "published_at": a.published_at,
-            "assets": matched_assets(prefs, a.title, a.summary, a.categories),
-        } for a in articles]
+            **news_aggregator.public(a),
+            "assets": matched_assets(prefs, a["title"], a["summary"], a.get("categories", "")),
+        } for a in data["articles"][:60]]
         # Articles about my assets first; inside each group the feed's newest-first order stays
         items.sort(key=lambda it: 0 if it["assets"] else 1)
-        return {"articles": items[:limit], "source": payload["source"], "fetched_at": payload["fetched_at"],
-                "fallback": False}
+        ok = [name for name, st in data["sources"].items() if st["ok"]]
+        return {"articles": items[:limit], "source": " + ".join(ok) or "News feeds",
+                "fetched_at": tools._now_iso(), "fallback": False}
     except tools.MarketDataError as exc:
         logger.warning("news fallback: %s", exc)
         wanted = set(prefs.interested_assets)
         items = sorted(STATIC_NEWS, key=lambda n: 0 if wanted & set(n["assets"]) else 1)
-        return {"articles": [{**n, "id": item_key(n["url"]), "published_at": "",
-                              "assets": [a for a in n["assets"] if a in wanted]} for n in items[:limit]],
+        return {"articles": [{**n, "id": item_key(n["url"]), "published_at": "", "sentiment": "Neutral",
+                              "coins": n["assets"], "assets": [a for a in n["assets"] if a in wanted]}
+                             for n in items[:limit]],
                 "source": "Static fallback (live news feeds unreachable)", "fetched_at": tools._now_iso(),
                 "fallback": True}
+
+
+def personalize_news(news: dict[str, Any], affinity: dict[str, Any] | None, limit: int = 6,
+                     rng: random.Random | None = None) -> dict[str, Any]:
+    """Thompson-sampling re-rank of the candidates: about my assets gets a fixed head start,
+    then what I voted up (coins, topics) rises and what I voted down sinks, with 15% exploration."""
+    if not isinstance(news, dict) or "articles" not in news:
+        return news
+    ranked = recommender.rank(news["articles"], "news", affinity, rng,
+                              prior_boost=lambda a: 0.35 if a.get("assets") else 0.0)
+    return {**news, "articles": ranked[:limit], "ranking": "assets + learned affinity (Thompson sampling)"}
 
 
 # ---------------------------------------------------------------------------
 # Memes
 # ---------------------------------------------------------------------------
 def pick_meme(prefs: Preferences, exclude: str | None = None, downvoted: set[str] | frozenset = frozenset(),
-              rng: random.Random | None = None) -> dict[str, Any]:
-    """Weighted random pick: a meme tagged with my assets or investor type is 4x as likely.
-    Never the meme on screen (so "refresh" always changes it), never one I voted down."""
-    rng = rng or random.Random()
-    mine = set(prefs.interested_assets) | {prefs.investor_type or ""}
-    pool = [m for m in MEMES if m["id"] != exclude and m["id"] not in downvoted] or \
-           [m for m in MEMES if m["id"] != exclude] or MEMES
-    weights = [4 if mine & set(m["tags"]) else 1 for m in pool]
-    return rng.choices(pool, weights=weights, k=1)[0]
+              rng: random.Random | None = None, **kwargs: Any) -> dict[str, Any]:
+    """Kept for callers of the first version: the logic now lives in meme_service.pick."""
+    import meme_service
+
+    return meme_service.pick(prefs, exclude_ids=[exclude] if exclude else [], downvoted=downvoted, rng=rng, **kwargs)
 
 
 # ---------------------------------------------------------------------------

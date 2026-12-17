@@ -127,40 +127,30 @@ def test_prices_follow_the_users_assets_in_order(monkeypatch):
 def test_news_puts_my_assets_first_and_falls_back_when_feeds_are_down(monkeypatch):
     import asyncio
 
-    arts = [NewsArticle(title="Ethereum upgrade lands", source="A", published_at="", summary="", url="https://a"),
-            NewsArticle(title="Solana outage resolved", source="B", published_at="", summary="", url="https://b")]
+    import news_aggregator
 
-    async def feed(category, limit):
-        return {"source": "RSS", "fetched_at": "now"}, arts
+    arts = [news_aggregator.normalize("Ethereum upgrade lands", "A", "https://a", "", "Wed, 16 Dec 2026 04:00:00 +0000"),
+            news_aggregator.normalize("Solana outage resolved", "B", "https://b", "", "Wed, 16 Dec 2026 03:00:00 +0000")]
 
-    monkeypatch.setattr(tools, "get_crypto_news", feed)
+    async def feed():
+        return {"articles": arts, "sources": {"A": {"ok": True}, "B": {"ok": True}}}
+
+    monkeypatch.setattr(news_aggregator, "fetch_all", feed)
     prefs = Preferences(**PREFS)
     out = asyncio.run(dashboard.get_news(prefs))
     assert [a["title"] for a in out["articles"]] == ["Solana outage resolved", "Ethereum upgrade lands"]
     assert out["articles"][0]["assets"] == ["SOL"] and not out["fallback"]
+    assert out["source"] == "A + B"
 
-    async def down(category, limit):
-        raise tools.MarketDataError("no news feed reachable")
+    async def down():
+        raise tools.MarketDataError("no news source reachable")
 
-    monkeypatch.setattr(tools, "get_crypto_news", down)
+    monkeypatch.setattr(news_aggregator, "fetch_all", down)
     out = asyncio.run(dashboard.get_news(prefs))
     assert out["fallback"] and "Static fallback" in out["source"] and out["articles"]
 
 
 # --- memes ---------------------------------------------------------------------
-def test_meme_never_repeats_skips_downvoted_and_prefers_my_tags():
-    prefs = Preferences(**{**PREFS, "investor_type": "nft_collector", "interested_assets": ["DOGE"]})
-    rng = random.Random(7)
-    for _ in range(50):
-        assert dashboard.pick_meme(prefs, exclude="fry-nft", rng=rng)["id"] != "fry-nft"
-    banned = {"fry-nft", "harold-nft"}
-    picks = [dashboard.pick_meme(prefs, downvoted=banned, rng=rng)["id"] for _ in range(300)]
-    assert not banned & set(picks)
-    # "success-doge" is the only one left with my tags: 4x weight vs 1x for each other meme
-    share = picks.count("success-doge") / len(picks)
-    assert share > 2.5 / len(dashboard.MEMES)
-
-
 # --- AI insight of the day -----------------------------------------------------
 def test_insight_uses_the_free_model_and_is_cached_per_day(client, fake_sources, monkeypatch):
     calls = []

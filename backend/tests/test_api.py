@@ -27,17 +27,21 @@ def test_market_returns_top_coins(monkeypatch):
     assert r.status_code == 200 and r.json()[0]["symbol"] == "BTC"
 
 
-def test_news_passes_category_and_rejects_bad_input(monkeypatch):
+def test_news_passes_filters_and_rejects_bad_input(monkeypatch):
+    import news_aggregator
+
     seen = {}
 
-    async def news(category, limit):
-        seen.update(category=category, limit=limit)
-        return {}, [ARTICLE]
+    async def news(**kw):
+        seen.update(kw)
+        return {"articles": [{**ARTICLE.model_dump(), "id": "a1", "coins": ["ETH"], "sentiment": "Bullish"}]}
 
-    monkeypatch.setattr(tools, "get_crypto_news", news)
-    assert client.get("/api/news?category=ETH&limit=3").json()[0]["source"] == "Decrypt"
-    assert seen == {"category": "ETH", "limit": 3}
+    monkeypatch.setattr(news_aggregator, "get_news", news)
+    out = client.get("/api/news?category=ETH&limit=3&source=Decrypt&sentiment=Bullish").json()
+    assert out[0]["source"] == "Decrypt" and out[0]["sentiment"] == "Bullish" and out[0]["coins"] == ["ETH"]
+    assert seen == {"category": "ETH", "limit": 3, "source": "Decrypt", "coin": "ALL", "sentiment_label": "Bullish"}
     assert client.get("/api/news?category=../etc").status_code == 422
+    assert client.get("/api/news?sentiment=Euphoric").status_code == 422
 
 
 def test_portfolio_validates_and_calculates(monkeypatch):

@@ -43,6 +43,8 @@ class User(Base):
     interested_assets: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)  # ["BTC", "ETH", "DeFi"]
     investor_type: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)  # "hodler" | "day_trader" | ...
     content_types: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)  # ["news", "charts", "social", "fun"]
+    # Learned from the user's votes by recommender.py (Beta-Bernoulli arms). Null = nothing learned yet.
+    affinity_weights: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
 
     sessions: Mapped[list["ChatSession"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     portfolios: Mapped[list["SavedPortfolio"]] = relationship(back_populates="user", cascade="all, delete-orphan")
@@ -135,3 +137,25 @@ class FeedbackVote(Base):
     context_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AnomalyAlert(Base):
+    """A market move the Z-score scanner (worker.py) flagged as unusual.
+
+    One row per coin, kind and UTC day: a coin that stays unusual all day updates its row
+    instead of adding new ones.
+    """
+
+    __tablename__ = "anomaly_alerts"
+    __table_args__ = (UniqueConstraint("coin_id", "kind", "day", name="uq_anomaly_coin_kind_day"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    coin_id: Mapped[str] = mapped_column(String(64))
+    symbol: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(20))  # "price_move" | "volume_spike"
+    z_score: Mapped[float] = mapped_column(Float)
+    value: Mapped[float] = mapped_column(Float)  # the 24h % change, or volume / market cap
+    message: Mapped[str] = mapped_column(String(300))
+    day: Mapped[str] = mapped_column(String(10), index=True)
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)

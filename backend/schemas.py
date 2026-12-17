@@ -70,6 +70,11 @@ class AllocationInput(BaseModel):
 QuantWindow = Literal[90, 180]
 
 
+class CommitteeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    coin: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9 ._-]+$")
+
+
 class RiskInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     investment_amount_usd: float = Field(gt=0, le=10_000_000)
@@ -109,6 +114,10 @@ class NewsArticle(BaseModel):
     summary: str
     url: str
     categories: str = ""
+    # Filled by the multi-source aggregator (news_aggregator.py)
+    id: Optional[str] = None
+    coins: list[str] = []
+    sentiment: Optional[Literal["Bullish", "Bearish", "Neutral"]] = None
 
 
 class FearGreed(BaseModel):
