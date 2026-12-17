@@ -34,7 +34,7 @@ function AnomalyBanner({ anomalies, onInvestigate, onCommittee }) {
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-60" />
         <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-400" />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-56">
         <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-300">
           Live market anomaly{anomalies.length > 1 ? ` · ${(i % anomalies.length) + 1} of ${anomalies.length}` : ""}
         </p>
@@ -43,7 +43,7 @@ function AnomalyBanner({ anomalies, onInvestigate, onCommittee }) {
           <span className="num ml-1 font-mono text-[11px] text-slate-500">z = {a.z_score}</span>
         </p>
       </div>
-      <div className="flex shrink-0 flex-wrap gap-2">
+      <div className="flex max-w-full flex-wrap gap-2">
         {anomalies.length > 1 && (
           <button onClick={() => setI((n) => n + 1)} className="rounded-lg border border-line px-2.5 py-1.5 text-xs text-slate-300 hover:text-white">
             Next
