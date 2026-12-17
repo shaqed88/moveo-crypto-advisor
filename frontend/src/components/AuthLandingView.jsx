@@ -1,17 +1,24 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { login, register } from "../api";
 import Icon from "./Icon";
 import AuthDialog from "./landing/AuthDialog";
 import DashboardMockup from "./landing/DashboardMockup";
 import Logo from "./Logo";
 
+// Direct links: /#signup and /#login open the dialog on the right tab
+const LINKS = { "#signup": "signup", "#login": "signin" };
 const DEMO = { email: "demo@cryptoadvisor.ai", password: "Demo1234!" };
 
 /** The public landing page. It makes no network request until someone signs in. */
 export default function AuthLandingView({ onAuthenticated }) {
-  const [auth, setAuth] = useState(null); // null | "signin" | "signup": the dialog and its tab
+  const [auth, setAuth] = useState(() => LINKS[window.location.hash] || null); // null | "signin" | "signup": the dialog and its tab
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null); // null | "form" | "demo"
+
+  useEffect(() => {
+    // Used once: otherwise the dialog would open again after signing out
+    if (LINKS[window.location.hash]) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   const show = (tab) => (setError(null), setAuth(tab));
 
