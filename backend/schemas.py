@@ -224,6 +224,9 @@ class ProfileIn(BaseModel):
     interested_assets: Optional[list[Asset]] = Field(default=None, min_length=1, max_length=8)
     investor_type: Optional[InvestorType] = None
     content_types: Optional[list[ContentType]] = Field(default=None, min_length=1, max_length=4)
+    # Echoed back by clients that send the whole profile they received. Only USD exists,
+    # so it is accepted and ignored instead of failing the request.
+    preferred_currency: Optional[Literal["USD"]] = None
 
 
 DashboardSection = Literal["news", "prices", "ai_insight", "meme"]

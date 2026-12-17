@@ -44,7 +44,14 @@ export const register = (name, email, password) =>
 export const login = (identifier, password) =>
   request("/api/auth/login", { method: "POST", body: { identifier, password }, auth: false });
 export const getMe = () => request("/api/auth/me");
-export const saveProfile = (patch) => request("/api/profile", { method: "PUT", body: patch });
+// Only fields the server stores; the profile object we received also carries read-only ones
+const PROFILE_FIELDS = ["experience_level", "risk_tolerance", "investment_horizon", "advisor_mode",
+  "interested_assets", "investor_type", "content_types"];
+export const saveProfile = (patch) =>
+  request("/api/profile", {
+    method: "PUT",
+    body: Object.fromEntries(Object.entries(patch).filter(([k]) => PROFILE_FIELDS.includes(k))),
+  });
 
 // --- daily dashboard + feedback votes --------------------------------------------
 export const getDashboard = (excludeMeme) =>

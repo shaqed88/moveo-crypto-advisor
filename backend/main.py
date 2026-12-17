@@ -342,7 +342,7 @@ def me(user: User = Depends(get_current_user)) -> UserOut:
 @app.put("/api/profile", response_model=UserOut)
 def update_profile(body: ProfileIn, user: User = Depends(get_current_user), db: DB = Depends(get_db)) -> UserOut:
     for field, value in body.model_dump(exclude_unset=True).items():
-        if field == "advisor_mode" and value is None:
+        if field == "preferred_currency" or (field == "advisor_mode" and value is None):
             continue
         setattr(user, field, value)
     db.add(user)

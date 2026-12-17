@@ -296,3 +296,18 @@ def test_openrouter_request_uses_free_model_fallback_list(monkeypatch):
     assert all(m.endswith(":free") or m == "openrouter/free" for m in sent["body"]["models"])
     assert text.startswith("HODLers:")  # markdown stripped
     assert label == "OpenRouter · google/gemma-4-31b-it:free (free)"
+
+
+def test_profile_save_accepts_the_profile_object_as_received(client):
+    """Regression: onboarding step 2 sent user.profile back, including preferred_currency,
+    and extra="forbid" answered 422 "Extra inputs are not permitted"."""
+    r = client.post("/api/auth/register", json={"name": "Risk", "email": "risk@example.com", "password": "Secret123!"})
+    headers = {"Authorization": f"Bearer {r.json()['token']}"}
+    profile = r.json()["user"]["profile"] | {
+        "experience_level": "beginner", "investment_horizon": "long_term", "risk_tolerance": "medium"}
+    assert profile["preferred_currency"] == "USD"
+    saved = client.put("/api/profile", json=profile, headers=headers)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["profile"]["risk_tolerance"] == "medium"
+    # unknown fields are still refused
+    assert client.put("/api/profile", json={"is_admin": True}, headers=headers).status_code == 422
