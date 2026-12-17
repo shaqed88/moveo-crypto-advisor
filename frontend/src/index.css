@@ -137,6 +137,18 @@ body {
     transform-origin: 50% 0;
   }
 }
+/* The preview chart is revealed from left to right when it appears or the range changes */
+@keyframes chart-draw {
+  from {
+    clip-path: inset(-10px 100% -10px 0);
+  }
+  to {
+    clip-path: inset(-10px -10px -10px 0);
+  }
+}
+.chart-draw {
+  animation: chart-draw 1.1s ease-out;
+}
 .auth-dialog::backdrop {
   background: rgb(0 0 0 / 0.72);
 }

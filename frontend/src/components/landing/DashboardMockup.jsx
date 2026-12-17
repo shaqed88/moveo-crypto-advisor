@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Icon from "../Icon";
 import { formatMoney } from "../../format";
 
@@ -13,7 +13,8 @@ const HOLDINGS = [
   { symbol: "SOL", name: "Solana", pct: 15, change: -1.26, color: "#19d88a" },
   { symbol: "USDC", name: "USD Coin", pct: 10, change: 0, color: "#4a90d9" },
 ];
-// Each range ends at today's balance, so switching the range never changes the headline number
+// Each range ends at today's balance, so switching the range never changes the headline number.
+// The last point then drifts with useDrift()
 const RANGES = {
   "1W": { unit: "Day", values: [11912, 12040, 11870, 12105, 12260, 12190, 12355, 12480] },
   "1M": { unit: "Day", values: [11240, 11410, 11305, 11120, 11370, 11620, 11540, 11790, 11905, 11760, 11980, 12150, 12060, 12290, 12210, 12480] },
@@ -22,11 +23,41 @@ const RANGES = {
 const W = 600;
 const H = 170;
 
-function Chart({ range }) {
-  const [hover, setHover] = useState(null);
-  const { values, unit } = RANGES[range];
-  const min = Math.min(...values) - 120;
-  const max = Math.max(...values) + 120;
+/** The sample balance drifts a little every two seconds, like a live price. Still for "reduce motion". */
+function useDrift(running) {
+  const [value, setValue] = useState(BALANCE);
+  const now = useRef(BALANCE);
+  useEffect(() => {
+    if (!running || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
+    let frame;
+    const drift = () => {
+      const from = now.current;
+      const to = BALANCE - 110 + Math.random() * 210;
+      const start = performance.now();
+      const step = (t) => {
+        const p = Math.min(Math.max((t - start) / 1200, 0), 1);
+        now.current = from + (to - from) * p * p * (3 - 2 * p);
+        setValue(now.current);
+        if (p < 1) frame = requestAnimationFrame(step);
+      };
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(step);
+    };
+    const id = setInterval(drift, 2000);
+    return () => {
+      clearInterval(id);
+      cancelAnimationFrame(frame);
+    };
+  }, [running]);
+  return value;
+}
+
+function Chart({ range, balance, hover, setHover }) {
+  const { unit } = RANGES[range];
+  const history = RANGES[range].values;
+  const values = [...history.slice(0, -1), balance];
+  const min = Math.min(...history) - 120;
+  const max = Math.max(...history) + 120;
   const x = (i) => (i / (values.length - 1)) * W;
   const y = (v) => H - ((v - min) / (max - min)) * H;
   const line = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
@@ -39,7 +70,7 @@ function Chart({ range }) {
   return (
     <div>
       <div className="relative h-[130px] touch-pan-y sm:h-[170px]" onPointerMove={move} onPointerLeave={() => setHover(null)}>
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-full w-full overflow-visible" role="img"
+        <svg key={range} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="chart-draw h-full w-full overflow-visible" role="img"
           aria-label={`Sample portfolio value over ${range}`}>
           {[0.25, 0.5, 0.75].map((g) => (
             <line key={g} x1="0" x2={W} y1={H * g} y2={H * g} stroke="rgb(255 255 255 / 0.06)" vectorEffect="non-scaling-stroke" />
@@ -60,18 +91,20 @@ function Chart({ range }) {
   );
 }
 
-function Overview() {
+function Overview({ active }) {
   const [range, setRange] = useState("1M");
   const [focus, setFocus] = useState(null);
+  const [hover, setHover] = useState(null);
+  const balance = useDrift(active && hover == null); // holds still while someone reads a point
   const { values } = RANGES[range];
-  const gain = BALANCE - values[0];
+  const gain = balance - values[0];
   return (
     <div className="grid h-full lg:grid-cols-[1.55fr_1fr]">
       <div className="p-4 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs text-slate-400">Portfolio value</p>
-            <p className="mt-1 text-2xl font-semibold tracking-tight text-white sm:text-[32px] sm:leading-9">{formatMoney(BALANCE)}</p>
+            <p className="mt-1 text-2xl font-semibold tracking-tight text-white sm:text-[32px] sm:leading-9">{formatMoney(balance)}</p>
             <p className="mt-1 font-mono text-xs text-up">+{formatMoney(gain)} (+{((gain / values[0]) * 100).toFixed(2)}%)</p>
           </div>
           <div className="flex rounded-md border border-line p-0.5" role="group" aria-label="Chart range">
@@ -83,7 +116,7 @@ function Overview() {
             ))}
           </div>
         </div>
-        <div className="mt-5"><Chart range={range} /></div>
+        <div className="mt-5"><Chart range={range} balance={balance} hover={hover} setHover={setHover} /></div>
         <div className="mt-5 hidden border-t border-line pt-4 sm:block">
           <p className="text-xs font-medium text-accent">Today's insight</p>
           <p className="mt-1 text-sm leading-relaxed text-slate-300">
@@ -107,7 +140,7 @@ function Overview() {
                 <span className="block font-mono text-[11px] text-slate-400">{h.pct}%</span>
               </span>
               <span className="text-right font-mono">
-                <span className="block text-sm text-white">{formatMoney((BALANCE * h.pct) / 100)}</span>
+                <span className="block text-sm text-white">{formatMoney((balance * h.pct) / 100)}</span>
                 <span className={`block text-[11px] ${h.change > 0 ? "text-up" : h.change < 0 ? "text-down" : "text-slate-400"}`}>
                   {h.change > 0 ? "+" : ""}{h.change.toFixed(2)}%
                 </span>
@@ -180,7 +213,7 @@ export default function DashboardMockup() {
           {TABS.map(([id, , Panel]) => (
             <div key={id} id={`mock-${id}`} role="tabpanel" aria-labelledby={`mock-tab-${id}`}
               className={`col-start-1 row-start-1 min-w-0 transition-opacity duration-200 ${tab === id ? "" : "invisible opacity-0"}`}>
-              <Panel />
+              <Panel active={tab === id} />
             </div>
           ))}
         </div>
