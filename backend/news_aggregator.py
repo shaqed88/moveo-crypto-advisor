@@ -150,8 +150,13 @@ def parse_rss(source: str, raw: str) -> list[dict[str, Any]]:
     return [a for a in out if a["title"]]
 
 
+# Feed-reader headers: some publishers refuse requests that ask for JSON or look like a script
+RSS_HEADERS = {"accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.8",
+               "user-agent": "Mozilla/5.0 (compatible; CryptoAdvisorFeedReader/1.0; +https://moveo-crypto-advisor.pages.dev)"}
+
+
 async def _rss(source: str, url: str) -> list[dict[str, Any]]:
-    raw = await tools._fetch(url, {}, NEWS_TTL, as_json=False)
+    raw = await tools._fetch(url, {}, NEWS_TTL, as_json=False, headers=RSS_HEADERS)
     return await asyncio.to_thread(parse_rss, source, raw)
 
 
