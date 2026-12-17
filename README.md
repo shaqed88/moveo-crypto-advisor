@@ -81,7 +81,7 @@ http://localhost:8000.
 
 ```bash
 cd backend
-python -m pytest -q                        # 91 offline tests, no network, no API key, ~12 s
+python -m pytest -q                        # 120 offline tests, no network, no API key, ~15 s
 ```
 
 ```powershell
@@ -98,6 +98,7 @@ $env:RUN_LIVE_TESTS=1; python -m pytest -q -m live   # 3 behavioral tests on the
 | `tests/test_dashboard.py` | **The Moveo features:** email sign-up + login by email or username, unique usernames from email prefixes, quiz answers saved and validated, dashboard needs login + onboarding, one failing source doesn't blank the page, prices follow the user's assets in order, news puts the user's coins first and falls back to static, meme never repeats and skips downvoted ones, the insight uses the free model and is cached per day (and regenerated when answers change), falls back Claude → rules, votes upsert / change / remove with a snapshot, users can't see each other's votes, an **old database gains the new columns on startup**, health checks the DB |
 | `tests/test_api.py` | Public endpoints: market, news, portfolio validation, provider outage returns 503 |
 | `tests/test_agent.py` | The agent loop: tool round-trips, parallel tool results in one message, invalid arguments returned to the model, API failure rolls back the turn |
+| `tests/test_engines.py` | **The intelligence layer:** bandit updates and their exact undo, `rebuild == online`, ranking learns BTC over DOGE yet still explores; news dedup by URL and near-identical title, sentiment with negation, a hung feed and a broken feed don't stop the others, filters; meme library tags, Extreme Fear prefers fear memes with a `match_reason`, `exclude_ids` never repeats until exhausted, downvotes never return; committee schema with models down (labelled rule fallbacks, NFA, cache) and with structured LLM output; Z-score math, outliers and volume spikes flagged, quiet markets and stablecoins not; endpoints for affinity, memes, anomalies and the committee |
 
 Tests use a temporary SQLite database (`tests/conftest.py`), so they never touch your real data.
 
@@ -115,6 +116,11 @@ Tests use a temporary SQLite database (`tests/conftest.py`), so they never touch
 | `quant.py` | **Pure quant math** (no I/O, no LLM): returns, volatility, Sharpe, max drawdown, VaR, correlations, diversification score, DCA vs. lump-sum backtest, stress scenarios |
 | `tools.py` | CoinGecko, news, Fear & Greed, price history, `build_allocation` / `build_dca_plan` (pure functions), caches and telemetry |
 | `redteam.py` | The live guardrail audit: 4 adversarial cases through the real agent, code checks plus an LLM judge |
+| `recommender.py` | **Online feedback learning**: a per-user Beta-Bernoulli bandit over sections, coins and topics, updated on every vote, ranking by Thompson sampling with 15% exploration |
+| `committee.py` | **Bull vs Bear vs Quant committee**: two LLM agents (structured output) argue one coin, a deterministic quant agent measures its risk, a Chief Synthesizer writes a verdict for the user's profile |
+| `worker.py` | **APScheduler** jobs in the web process: a Z-score anomaly scan of the top 50 coins every 15 min, insights pre-computed hourly |
+| `news_aggregator.py` | **5 news sources** in parallel (CryptoCompare + Cointelegraph, CoinDesk, Decrypt, Bitcoin Magazine RSS via feedparser), normalized, deduplicated, sentiment-tagged, cached |
+| `meme_service.py` | Meme matching by investor type, live Fear & Greed mood, coins and learned likes; `match_reason`; never repeats in a session |
 | `main.py` | Routes, chat persistence, system stats |
 
 ### API
@@ -125,7 +131,11 @@ Tests use a temporary SQLite database (`tests/conftest.py`), so they never touch
 | `GET /api/auth/me` · `PUT /api/profile` | JWT | Current user · update quiz answers, risk profile and advisor mode |
 | `GET /api/dashboard?exclude_meme=` | JWT | Prices, news, sentiment, a meme and my votes, from my preferences. A failing source returns `{error}` for that section only |
 | `GET /api/dashboard/insight` | JWT | AI Insight of the Day (cached per user per day) |
-| `GET /api/dashboard/meme?exclude=` | JWT | Another meme |
+| `GET /api/dashboard/meme?exclude=&exclude_ids=a,b,c` | JWT | Next meme, never one seen this session, with `match_reason` |
+| `GET /api/dashboard/affinity` | JWT | What the feedback engine learned: liked / disliked coins, topics and sections, signals processed |
+| `POST /api/advisor/committee` `{coin}` | JWT | Bull case, bear case, quant risk and a verdict for my profile (cached 15 min) |
+| `GET /api/market/anomalies` | – | Coins moving unusually (\|z\| ≥ 2.5 vs the top 50) |
+| `GET /api/news?category=&source=&coin=&sentiment=` · `GET /api/news/sources` | – | Multi-source news with filters · which feeds answered |
 | `POST /api/dashboard/vote` `{section, item_id, vote: 1\|-1\|0, item}` · `GET /api/dashboard/votes` | JWT | Save / change / remove (0) a vote · list mine |
 | `GET /api/sessions` · `GET /api/sessions/{id}/messages` · `DELETE /api/sessions/{id}` | JWT | Chat history |
 | `POST /api/chat` `{session_id?, message, mode?}` | JWT | One turn as SSE. With no `session_id`, it creates a titled thread and announces it in the first `session` event. Saved when the turn completes |
@@ -207,6 +217,47 @@ a coin" while the policy *wants* a risk-aware alternative (a BTC/ETH core). The 
 `reply_language` (`"he"` if the message contains a Hebrew letter, otherwise `"en"`) is detected **in code** and
 passed in `<app_context>`. The model follows the hint for both the answer and the chips. The UI uses
 `dir="auto"`, so Hebrew renders right-to-left.
+
+### The intelligence layer (December upgrade)
+
+**Feedback learning (`recommender.py`).** Every 👍 / 👎 updates a small JSON document on the user
+(`users.affinity_weights`, added by the existing auto-migration, so old databases just gain a column).
+Each feature of the voted item (its section, each coin it mentions, each topic: ETF, regulation, security…)
+is an arm with a Beta(👍+1, 👎+1) belief. Changing or removing a vote **undoes** the old update, so the state
+always equals the votes in the table (a test checks that `rebuild(votes) == online updates`). News and memes
+are ranked by **Thompson sampling**: draw from each arm's Beta, average, sort. Uncertain arms sometimes win
+(natural exploration) and on top of that 15% of scores are random, so nobody is locked into a filter bubble.
+The dashboard's *Personalization Engine* drawer shows what was learned. Users who voted before the engine existed
+get their state rebuilt from their stored vote snapshots, which is exactly why every vote kept a `context_snapshot`.
+
+**Multi-agent committee (`committee.py`).** Bull and Bear agents (Claude Haiku, run in parallel) argue from the same
+`<data>` block: live price, coin-tagged headlines with sentiment, Fear & Greed and the quant numbers. The **Quant agent
+is code, not a model**: volatility, Sharpe, max drawdown and 95% VaR from `quant.py` on 90 days of real closes. The Chief
+Synthesizer weighs the three for the user's investor type and risk tolerance and returns a *stance on the evidence*
+(Lean Bullish / Balanced / Lean Bearish), never "buy" or "sell". Every agent answers through a Pydantic schema
+(structured output) and has its own timeout and a labelled rule-based fallback, so the endpoint always answers. The
+NFA disclaimer is added by code. Results are cached for 15 minutes per coin and profile, so repeated clicks cost nothing.
+
+**Background jobs (`worker.py`).** One `AsyncIOScheduler` starts and stops with the FastAPI lifespan
+(`coalesce`, `max_instances=1`). The **anomaly scanner** computes cross-sectional Z-scores over the top 50 coins
+(stablecoins excluded): `z = (x − mean) / stdev` of the 24h change, and of `log(volume / market cap)`. |z| ≥ 2.5 *and*
+a move of at least 5% flags a coin, so a quiet market does not invent alerts. It is careful with Neon's free compute
+hours: alerts live in memory and a row is written only for a new coin/kind/day. **Insight pre-computation** writes today's
+insight for the demo account and recently active users every hour, and the insight endpoint never leaves a skeleton
+spinning: after 4 s it answers with an instant rules-based preview from live numbers, and the page swaps in the AI one when it lands.
+
+**News aggregator (`news_aggregator.py`).** Five sources fetched concurrently, each with a 6 s timeout: one failing feed
+is reported in `/api/system` and the rest still answer. Articles are normalized to
+`{id, title, source, published_at, summary, url, coins, sentiment}` and deduplicated by canonical URL (tracking
+parameters stripped) and by near-identical titles (`SequenceMatcher` ≥ 0.85). Sentiment is a transparent keyword
+score (the headline counts double, negations flip a word). It is free, instant and explainable, so the UI labels it a hint.
+
+**Meme engine (`meme_service.py` + `memes.json`).** 38 curated memes, every image URL checked, each tagged with
+investor types, market moods and coins. A pick weights my investor type, today's mood from the live Fear & Greed
+Index, my coins and my learned likes, explores 15% of the time, never repeats within a session (`exclude_ids`),
+never shows a meme I voted down, and returns `match_reason` (for example "Matched: Extreme Fear mood · HODLer"). A live
+`meme-api.com` source exists behind `MEME_LIVE=1` (SFW posts only); it is off by default because a curated library is the
+safer thing to show.
 
 ## Frontend
 

@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { getDashboard, getInsight, getMeme, sendVote } from "../../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getAffinity, getAnomalies, getDashboard, getInsight, getMeme, sendVote } from "../../api";
 import { changeClass, formatPct, formatUsd, timeAgo } from "../../format";
 import { CONTENT_TYPES, investorLabel } from "../../profile";
 import Icon from "../Icon";
+import CommitteeModal from "../CommitteeModal";
 import MemeCard from "./MemeCard";
+import PersonalizationPanel from "./PersonalizationPanel";
 import VoteButtons from "./VoteButtons";
 
 // Each section and the onboarding content type that asks for it (the insight is for everyone)
@@ -15,6 +17,50 @@ const SECTIONS = [
 ];
 
 const voteKey = (section, id) => `${section}:${id}`;
+const SENTIMENT_STYLE = {
+  Bullish: "bg-up/10 text-up",
+  Bearish: "bg-down/10 text-red-300",
+  Neutral: "bg-white/5 text-slate-400",
+};
+
+function AnomalyBanner({ anomalies, onInvestigate, onCommittee }) {
+  const [i, setI] = useState(0);
+  if (!anomalies?.length) return null;
+  const a = anomalies[i % anomalies.length];
+  const up = a.kind === "volume_spike" || a.value > 0;
+  return (
+    <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/[0.06] px-4 py-3" role="status">
+      <span className="relative flex h-2.5 w-2.5 shrink-0">
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-60" />
+        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-400" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-300">
+          Live market anomaly{anomalies.length > 1 ? ` · ${(i % anomalies.length) + 1} of ${anomalies.length}` : ""}
+        </p>
+        <p className="mt-0.5 text-sm text-slate-200">
+          <span className={`font-semibold ${up ? "text-up" : "text-red-300"}`}>{a.symbol}</span> · {a.message}
+          <span className="num ml-1 font-mono text-[11px] text-slate-500">z = {a.z_score}</span>
+        </p>
+      </div>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        {anomalies.length > 1 && (
+          <button onClick={() => setI((n) => n + 1)} className="rounded-lg border border-line px-2.5 py-1.5 text-xs text-slate-300 hover:text-white">
+            Next
+          </button>
+        )}
+        <button onClick={() => onCommittee(a.symbol)}
+          className="rounded-lg border border-line px-2.5 py-1.5 text-xs text-slate-300 hover:border-line-strong hover:text-white">
+          Committee
+        </button>
+        <button onClick={() => onInvestigate(a)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-400/20">
+          <Icon name="search" className="h-3.5 w-3.5" /> Investigate with AI
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function Sparkline({ points, up }) {
   if (!points?.length) return null;
@@ -82,6 +128,10 @@ export default function DashboardView({ user, onAsk }) {
   const [insightError, setInsightError] = useState(null);
   const [meme, setMeme] = useState(null);
   const [votes, setVotes] = useState({});
+  const [affinity, setAffinity] = useState(null);
+  const [anomalies, setAnomalies] = useState([]);
+  const [committeeCoin, setCommitteeCoin] = useState(null);
+  const seenMemes = useRef([]);
 
   const load = useCallback(async (excludeMeme) => {
     setLoading(true);
@@ -90,6 +140,7 @@ export default function DashboardView({ user, onAsk }) {
       const d = await getDashboard(excludeMeme);
       setData(d);
       setMeme(d.meme);
+      if (d.meme) seenMemes.current = [...seenMemes.current, d.meme.id];
       setVotes(Object.fromEntries(d.votes.map((v) => [voteKey(v.section, v.item_id), v.vote])));
     } catch (err) {
       setError(err.message);
@@ -98,19 +149,30 @@ export default function DashboardView({ user, onAsk }) {
     }
   }, []);
 
-  const loadInsight = useCallback(async () => {
+  // If the model is slow, the server answers at once with an instant rules-based preview
+  // ("pending") and keeps writing the AI one; we pick it up a few seconds later.
+  const insightRetry = useRef(null);
+  const loadInsight = useCallback(async (attempt = 0) => {
     setInsightError(null);
+    clearTimeout(insightRetry.current);
     try {
-      setInsight(await getInsight());
+      const ins = await getInsight();
+      setInsight(ins);
+      if (ins.pending && attempt < 5) insightRetry.current = setTimeout(() => loadInsight(attempt + 1), 6000);
     } catch (err) {
       setInsightError(err.message);
     }
   }, []);
+  useEffect(() => () => clearTimeout(insightRetry.current), []);
+
+  const loadAffinity = useCallback(() => getAffinity().then(setAffinity).catch(() => {}), []);
 
   useEffect(() => {
     load();
     loadInsight();
-  }, [load, loadInsight, user.preferences]);
+    loadAffinity();
+    getAnomalies(5).then((r) => setAnomalies(r.anomalies)).catch(() => {});
+  }, [load, loadInsight, loadAffinity, user.preferences]);
 
   /** Optimistic: the thumb lights up at once, and goes back if the save fails. */
   const vote = async (section, itemId, value, item) => {
@@ -119,6 +181,7 @@ export default function DashboardView({ user, onAsk }) {
     setVotes((v) => ({ ...v, [key]: value }));
     try {
       await sendVote(section, itemId, value, value ? item : {});
+      loadAffinity(); // the engine learned something: show it
     } catch {
       setVotes((v) => ({ ...v, [key]: before }));
     }
@@ -126,7 +189,9 @@ export default function DashboardView({ user, onAsk }) {
 
   const nextMeme = async () => {
     try {
-      setMeme(await getMeme(meme?.id));
+      const next = await getMeme(meme?.id, seenMemes.current);
+      seenMemes.current = [...seenMemes.current, next.id];
+      setMeme(next);
     } catch {
       /* keep the current one */
     }
@@ -157,6 +222,7 @@ export default function DashboardView({ user, onAsk }) {
           <blockquote className="flex-1 text-[15px] leading-relaxed text-slate-200">{insight.content}</blockquote>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
             <p className="text-[11px] text-slate-500">
+              {insight.pending && <span className="live-dot mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" />}
               {insight.model} · new every day · <span className="text-slate-400">Not financial advice</span>
             </p>
             <button
@@ -173,11 +239,16 @@ export default function DashboardView({ user, onAsk }) {
     if (s.id === "meme") {
       return (
         <>
+          {meme?.match_reason && (
+            <p className="mb-3 self-center rounded-full border border-accent-2/40 bg-accent-2/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200">
+              {meme.match_reason}
+            </p>
+          )}
           <div className="flex flex-1 items-center">
             <MemeCard meme={meme} />
           </div>
-          <button onClick={nextMeme} className="mt-4 inline-flex items-center gap-1.5 self-center rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 hover:border-line-strong hover:text-white">
-            <Icon name="refresh" className="h-3.5 w-3.5" /> Another one
+          <button onClick={nextMeme} className="mt-4 inline-flex items-center gap-1.5 self-center rounded-lg border border-line-strong bg-white/[0.04] px-4 py-2 text-xs font-medium text-slate-200 hover:border-accent/50 hover:text-white">
+            <Icon name="refresh" className="h-3.5 w-3.5" /> Next Meme
           </button>
         </>
       );
@@ -227,18 +298,21 @@ export default function DashboardView({ user, onAsk }) {
                 <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                   <span>{a.source}</span>
                   {a.published_at && <span>· {timeAgo(a.published_at)}</span>}
+                  {a.sentiment && a.sentiment !== "Neutral" && (
+                    <span className={`rounded px-1.5 py-px font-medium ${SENTIMENT_STYLE[a.sentiment]}`}>{a.sentiment}</span>
+                  )}
                   {a.assets.map((t) => (
                     <span key={t} className="rounded bg-accent/10 px-1.5 py-px font-medium text-accent">{t}</span>
                   ))}
                 </p>
               </div>
               <VoteButtons size="sm" label={a.title} value={votes[voteKey("news", a.id)]}
-                onVote={(v) => vote("news", a.id, v, { title: a.title, url: a.url, source: a.source, assets: a.assets })} />
+                onVote={(v) => vote("news", a.id, v, { title: a.title, url: a.url, source: a.source, assets: a.assets, coins: a.coins })} />
             </li>
           ))}
         </ul>
         <p className="mt-3 text-[11px] text-slate-500">
-          {n.fallback ? "⚠ " : ""}{n.source} · your coins first
+          {n.fallback ? "⚠ " : ""}{n.source} · your coins first, then what you voted up
         </p>
       </>
     );
@@ -255,7 +329,8 @@ export default function DashboardView({ user, onAsk }) {
       item = { content: insight.content, model: insight.model, day: insight.day };
     } else if (s.id === "meme" && meme) {
       itemId = meme.id;
-      item = { template: meme.template, top: meme.top, bottom: meme.bottom, tags: meme.tags };
+      item = { template: meme.template, top: meme.top, bottom: meme.bottom, coins: meme.coins,
+        investor_types: meme.investor_types, market_mood: meme.market_mood };
     } else return null;
     return <VoteButtons label={s.title} value={votes[voteKey(s.id, itemId)]} onVote={(v) => vote(s.id, itemId, v, item)} />;
   };
@@ -277,6 +352,7 @@ export default function DashboardView({ user, onAsk }) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <PersonalizationPanel affinity={affinity} />
             {sentiment && (
               <span
                 title="Crypto Fear & Greed Index: the crowd's mood from 0 (extreme fear) to 100 (extreme greed)"
@@ -299,6 +375,9 @@ export default function DashboardView({ user, onAsk }) {
           </div>
         </div>
 
+        <AnomalyBanner anomalies={anomalies} onCommittee={setCommitteeCoin}
+          onInvestigate={(a) => onAsk(`Our anomaly scanner flagged ${a.name} (${a.symbol}): ${a.message} Investigate: what is driving it according to live data and news, and what risks should I keep in mind?`)} />
+
         {error ? (
           <div className="card mt-6 p-6">
             <Unavailable message={error} onRetry={() => load()} />
@@ -314,11 +393,13 @@ export default function DashboardView({ user, onAsk }) {
         )}
 
         <p className="mt-6 text-center text-[11px] text-slate-500">
-          Your 👍 / 👎 are saved to tune what you see (memes you dislike stop appearing). Change your interests any
+          Your 👍 / 👎 train a personal ranking model (Thompson sampling with 15% exploration): news and memes like
+          the ones you vote up rise, ones you vote down sink. Change your interests any
           time from your profile. Content types you chose:{" "}
           {prefs.content_types.map((c) => CONTENT_TYPES.find((o) => o.value === c)?.label).join(", ")}.
         </p>
       </div>
+      {committeeCoin && <CommitteeModal coin={committeeCoin} onClose={() => setCommitteeCoin(null)} onAsk={onAsk} />}
     </div>
   );
 }

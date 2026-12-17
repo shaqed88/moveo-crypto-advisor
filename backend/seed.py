@@ -4,7 +4,8 @@ Creates the evaluator account demo@cryptoadvisor.ai (username "demo") / Demo1234
   - onboarding answers (BTC, ETH, SOL / HODLer / news, charts, fun) for the Daily Dashboard,
   - an Intermediate / Medium risk / Medium-term profile in Analyst mode,
   - 2 realistic chat threads (with agent steps, sources and follow-ups),
-  - 1 saved $10,000 medium-risk portfolio.
+  - 1 saved $10,000 medium-risk portfolio,
+  - a handful of past dashboard votes, so the Personalization Engine has learned something to show.
 
 Prices in the seeded content are a fixed snapshot (labelled as such), not live
 data - the live app always fetches fresh prices.
@@ -15,11 +16,12 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import tools
 from auth import find_user, hash_password
-from models import ChatMessage, ChatSession, SavedPortfolio, User
+from models import ChatMessage, ChatSession, FeedbackVote, SavedPortfolio, User
 
 logger = logging.getLogger("advisor.seed")
 
@@ -104,6 +106,8 @@ def seed_demo_account(db: Session) -> None:
             if getattr(existing, field) is None:
                 setattr(existing, field, value)
                 changed = True
+        if _seed_votes(db, existing):
+            changed = True
         if changed:
             db.commit()
         return
@@ -131,5 +135,41 @@ def seed_demo_account(db: Session) -> None:
     db.add(SavedPortfolio(user_id=user.id, name="$10,000 Medium-Risk Portfolio", investment_amount=10_000,
                           risk_tier="medium", mode="lump_sum", allocation_data=alloc.model_dump(),
                           created_at=now - timedelta(days=1)))
+    _seed_votes(db, user)
     db.commit()
     logger.info("Seeded demo account '%s'", DEMO_USERNAME)
+
+
+# (section, item_id, vote, item shown): an evaluator who opens "Personalization Engine" sees the
+# learned likes (BTC, ETF / institutional news, HODL memes) and dislikes (security scares, DOGE)
+DEMO_VOTES = [
+    ("news", "demo-etf", 1, {"title": "Bitcoin ETF inflows hit a record as institutions add exposure",
+                             "source": "CoinDesk", "assets": ["BTC"]}),
+    ("news", "demo-eth-upgrade", 1, {"title": "Ethereum mainnet upgrade lowers layer-2 fees",
+                                     "source": "Decrypt", "assets": ["ETH"]}),
+    ("news", "demo-hack", -1, {"title": "DeFi lending protocol exploit drains $40M", "source": "Cointelegraph",
+                               "assets": []}),
+    ("news", "demo-doge", -1, {"title": "Dogecoin jumps on a celebrity post, traders pile into leverage",
+                               "source": "Cointelegraph", "assets": []}),
+    ("meme", "hodl-success", 1, {"top": "Didn't check the chart for a week", "bottom": "Still holding",
+                                 "coins": ["BTC"]}),
+    ("ai_insight", "demo-insight", 1, {"title": "AI Insight of the Day"}),
+]
+
+
+def _seed_votes(db: Session, user: User) -> bool:
+    """Idempotent: only for a demo account that has never voted."""
+    import recommender
+
+    if db.scalar(select(FeedbackVote.id).where(FeedbackVote.user_id == user.id).limit(1)) is not None:
+        return False
+    now = datetime.now(timezone.utc)
+    state = recommender.empty_state()
+    for i, (section, item_id, vote, item) in enumerate(DEMO_VOTES):
+        when = now - timedelta(days=2, minutes=i * 7)
+        db.add(FeedbackVote(user_id=user.id, section=section, item_id=item_id, vote=vote, created_at=when,
+                            updated_at=when, context_snapshot={"preferences": {k: DEMO_PROFILE.get(k) for k in ("interested_assets", "investor_type", "content_types")}, "item": item,
+                                                               "shown_on": when.strftime("%Y-%m-%d"), "seeded": True}))
+        state = recommender.update(state, recommender.features(section, item), vote)
+    user.affinity_weights = state
+    return True

@@ -37,7 +37,7 @@ TOPIC_KEYWORDS: dict[str, list[str]] = {
     "regulation": ["sec", "regulation", "regulator", "lawsuit", "court", "bill", "congress", "mica", "ban"],
     "macro": ["fed", "rates", "inflation", "cpi", "dollar", "recession", "treasury", "macro"],
     "security": ["hack", "exploit", "stolen", "breach", "scam", "phishing"],
-    "institutional": ["institutional", "treasury company", "strategy", "microstrategy", "fund", "bank"],
+    "institutional": ["institutional", "institutions", "treasury company", "strategy", "microstrategy", "fund", "bank"],
     "nft": ["nft", "nfts", "collectible", "opensea"],
     "mining": ["miner", "mining", "hashrate", "halving"],
     "stablecoins": ["stablecoin", "usdc", "usdt", "tether"],

@@ -57,7 +57,13 @@ export const saveProfile = (patch) =>
 export const getDashboard = (excludeMeme) =>
   request(`/api/dashboard${excludeMeme ? `?exclude_meme=${encodeURIComponent(excludeMeme)}` : ""}`);
 export const getInsight = () => request("/api/dashboard/insight");
-export const getMeme = (exclude) => request(`/api/dashboard/meme?exclude=${encodeURIComponent(exclude || "")}`);
+// excludeIds: every meme already shown this session, so "Next Meme" never repeats one
+export const getMeme = (exclude, excludeIds = []) =>
+  request(`/api/dashboard/meme?exclude=${encodeURIComponent(exclude || "")}&exclude_ids=${encodeURIComponent(excludeIds.slice(-40).join(","))}`);
+// What the feedback engine (Thompson-sampling bandit) learned from my votes
+export const getAffinity = () => request("/api/dashboard/affinity");
+// Deep Committee Analysis: Bull vs Bear vs Quant + a verdict for my profile
+export const runCommittee = (coin) => request("/api/advisor/committee", { method: "POST", body: { coin } });
 // vote: 1 = 👍, -1 = 👎, 0 = remove. item = what was shown (stored with the vote for training).
 export const sendVote = (section, itemId, vote, item = {}) =>
   request("/api/dashboard/vote", { method: "POST", body: { section, item_id: itemId, vote, item } });
@@ -81,8 +87,9 @@ export const deletePortfolio = (id) => request(`/api/portfolios/${id}`, { method
 // --- public market data -----------------------------------------------------------
 export const getTicker = () => request("/api/ticker", { auth: false });
 export const getMarket = (limit = 20) => request(`/api/market?limit=${limit}`, { auth: false });
-export const getNews = (category = "ALL", limit = 9) =>
-  request(`/api/news?category=${encodeURIComponent(category)}&limit=${limit}`, { auth: false });
+export const getNews = (category = "ALL", limit = 9, { source = "ALL", sentiment = "ALL" } = {}) =>
+  request(`/api/news?${new URLSearchParams({ category, limit, source, sentiment })}`, { auth: false });
+export const getAnomalies = (limit = 5) => request(`/api/market/anomalies?limit=${limit}`, { auth: false });
 export const getSystem = () => request("/api/system", { auth: false });
 export const getCoinChart = (coin, days) =>
   request(`/api/coins/${encodeURIComponent(coin)}/chart?days=${days}`, { auth: false });

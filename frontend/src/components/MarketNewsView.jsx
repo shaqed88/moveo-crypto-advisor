@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getMarket, getNews } from "../api";
+import CommitteeModal from "./CommitteeModal";
 import { changeClass, formatCompactUsd, formatPct, formatUsd, timeAgo } from "../format";
 import MarketHeatmap from "./charts/MarketHeatmap";
 import PriceChart from "./charts/PriceChart";
@@ -76,7 +77,29 @@ function FearGreedGauge({ fg, onAsk }) {
   );
 }
 
-function CoinTile({ coin, onAsk, onChart, selected }) {
+const NEWS_SOURCES = ["ALL", "CoinDesk", "Cointelegraph", "Decrypt", "Bitcoin Magazine", "CryptoCompare"];
+const SENTIMENTS = [
+  { id: "ALL", label: "Any mood", on: "bg-white/10 text-white" },
+  { id: "Bullish", label: "Bullish", on: "bg-up/15 text-up" },
+  { id: "Bearish", label: "Bearish", on: "bg-down/15 text-red-300" },
+  { id: "Neutral", label: "Neutral", on: "bg-white/10 text-slate-200" },
+];
+const SENTIMENT_BADGE = {
+  Bullish: "border-up/30 bg-up/10 text-up",
+  Bearish: "border-down/30 bg-down/10 text-red-300",
+  Neutral: "border-line bg-white/5 text-slate-400",
+};
+
+function Pill({ active, onClick, children, activeClass = "bg-white/10 text-white" }) {
+  return (
+    <button onClick={onClick} aria-pressed={active}
+      className={`whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium transition ${active ? activeClass : "text-slate-500 hover:text-slate-300"}`}>
+      {children}
+    </button>
+  );
+}
+
+function CoinTile({ coin, onAsk, onChart, onCommittee, selected }) {
   return (
     <div className={`card flex flex-col gap-3 p-4 transition hover:border-line-strong ${selected ? "border-accent/50" : ""}`}>
       <div className="flex items-center gap-2.5">
@@ -100,9 +123,15 @@ function CoinTile({ coin, onAsk, onChart, selected }) {
       </div>
       <div className="flex items-center justify-between">
         <AskButton onClick={() => onAsk(`Give me a quick analysis of ${coin.name} (${coin.symbol}): price action, what's driving it, and the key risks.`)} />
-        <button onClick={() => onChart(coin.id)} className="text-[11px] text-slate-500 hover:text-white">
-          Chart ↗
-        </button>
+        <span className="flex items-center gap-2.5">
+          <button onClick={() => onCommittee(coin.symbol)} title="Bull vs Bear vs Quant committee"
+            className="text-[11px] font-medium text-indigo-300 hover:text-white">
+            ⚖ Committee
+          </button>
+          <button onClick={() => onChart(coin.id)} className="text-[11px] text-slate-500 hover:text-white">
+            Chart ↗
+          </button>
+        </span>
       </div>
     </div>
   );
@@ -115,6 +144,11 @@ function NewsCard({ a, onAsk }) {
         <span className="font-medium text-slate-300">{a.source}</span>
         <span>·</span>
         <span>{timeAgo(a.published_at)}</span>
+        {a.sentiment && (
+          <span className={`ml-auto rounded-full border px-2 py-px text-[10px] font-medium ${SENTIMENT_BADGE[a.sentiment]}`}>
+            {a.sentiment}
+          </span>
+        )}
       </div>
       <a href={a.url} target="_blank" rel="noreferrer" className="mt-2 text-sm leading-snug font-semibold text-white hover:text-accent">
         {a.title}
@@ -133,6 +167,9 @@ function Skeleton({ className }) {
 }
 
 export default function MarketNewsView({ fearGreed, onAsk }) {
+  const [source, setSource] = useState("ALL");
+  const [sentiment, setSentiment] = useState("ALL");
+  const [committeeCoin, setCommitteeCoin] = useState(null);
   const [coins, setCoins] = useState(null);
   const [news, setNews] = useState(null);
   const [filter, setFilter] = useState("ALL");
@@ -157,13 +194,13 @@ export default function MarketNewsView({ fearGreed, onAsk }) {
   useEffect(() => {
     let alive = true;
     setNews(null);
-    getNews(filter, 9)
+    getNews(filter, 12, { source, sentiment })
       .then((n) => alive && (setNews(n), setErrors((e) => ({ ...e, news: null }))))
       .catch((err) => alive && (setNews([]), setErrors((e) => ({ ...e, news: err.message }))));
     return () => {
       alive = false;
     };
-  }, [filter]);
+  }, [filter, source, sentiment]);
 
   const toggleStable = () => {
     localStorage.setItem("cryptoadvisor.hideStable", hideStable ? "0" : "1");
@@ -224,7 +261,7 @@ export default function MarketNewsView({ fearGreed, onAsk }) {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
               {errors.market && !coins && <p className="col-span-full text-sm text-red-300">{errors.market}</p>}
               {shown
-                ? shown.map((c) => <CoinTile key={c.id} coin={c} onAsk={onAsk} onChart={showChart} selected={c.id === selected?.id} />)
+                ? shown.map((c) => <CoinTile key={c.id} coin={c} onAsk={onAsk} onChart={showChart} onCommittee={setCommitteeCoin} selected={c.id === selected?.id} />)
                 : !errors.market && Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-[150px]" />)}
             </div>
             <FearGreedGauge fg={fearGreed} onAsk={onAsk} />
@@ -235,7 +272,7 @@ export default function MarketNewsView({ fearGreed, onAsk }) {
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-xl font-semibold text-white">Latest crypto news</h2>
-              <p className="text-xs text-slate-500">The same live feed the AI uses to explain price moves</p>
+              <p className="text-xs text-slate-500">5 sources merged and deduplicated · sentiment is a keyword score, a hint not a signal</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {NEWS_FILTERS.map((f) => (
@@ -251,17 +288,32 @@ export default function MarketNewsView({ fearGreed, onAsk }) {
               ))}
             </div>
           </div>
+          <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="News source">
+              <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600">Source</span>
+              {NEWS_SOURCES.map((s) => (
+                <Pill key={s} active={source === s} onClick={() => setSource(s)}>{s === "ALL" ? "All" : s}</Pill>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Sentiment">
+              <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600">Sentiment</span>
+              {SENTIMENTS.map((s) => (
+                <Pill key={s.id} active={sentiment === s.id} activeClass={s.on} onClick={() => setSentiment(s.id)}>{s.label}</Pill>
+              ))}
+            </div>
+          </div>
           {errors.news && <p className="mb-3 text-sm text-red-300">{errors.news}</p>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {news
               ? news.map((a) => <NewsCard key={a.url} a={a} onAsk={onAsk} />)
               : Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-[170px]" />)}
             {news && news.length === 0 && !errors.news && (
-              <p className="col-span-full text-sm text-slate-500">No recent articles in this category.</p>
+              <p className="col-span-full text-sm text-slate-500">No recent articles match these filters.</p>
             )}
           </div>
         </section>
       </div>
+      {committeeCoin && <CommitteeModal coin={committeeCoin} onClose={() => setCommitteeCoin(null)} onAsk={onAsk} />}
     </div>
   );
 }

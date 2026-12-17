@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { riskLabel } from "../profile";
 import ChatHistory from "./ChatHistory";
+import CommitteeModal from "./CommitteeModal";
 import Icon from "./Icon";
 import MessageBubble from "./MessageBubble";
 
@@ -91,6 +92,7 @@ export default function ChatView({
   sessions, activeId, onSelectSession, onNewChat, onDeleteSession,
 }) {
   const [input, setInput] = useState("");
+  const [committee, setCommittee] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(() => window.innerWidth >= 1024);
   const bottomRef = useRef(null);
   const inputRef = useRef(null);
@@ -169,6 +171,15 @@ export default function ChatView({
               }}
               className="flex items-end gap-2 rounded-2xl border border-line bg-surface p-1.5 focus-within:border-accent/50"
             >
+              <button
+                type="button"
+                onClick={() => setCommittee(true)}
+                title="Deep Committee Analysis: Bull vs Bear vs Quant"
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-accent-2/40 bg-accent-2/10 px-3 text-xs font-medium text-indigo-200 transition hover:bg-accent-2/20"
+              >
+                <Icon name="scale" className="h-4 w-4" />
+                <span className="hidden sm:inline">Committee</span>
+              </button>
               <textarea
                 ref={inputRef}
                 dir="auto"
@@ -203,6 +214,7 @@ export default function ChatView({
           </div>
         </div>
       </section>
+      {committee && <CommitteeModal coin="BTC" onClose={() => setCommittee(false)} onAsk={(t) => submit(t)} />}
     </div>
   );
 }

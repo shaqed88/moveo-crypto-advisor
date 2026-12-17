@@ -14,7 +14,7 @@ export default function MemeCard({ meme }) {
     return (
       <div className="grid min-h-56 place-items-center rounded-xl bg-gradient-to-br from-accent-2/30 to-accent/20 p-6 text-center">
         <div>
-          <p className="text-lg font-bold uppercase text-white">{meme.top}</p>
+          <p className="text-lg font-bold uppercase text-white">{meme.top || meme.caption || meme.template}</p>
           <p className="mt-3 text-4xl">😅</p>
           <p className="mt-3 text-lg font-bold uppercase text-white">{meme.bottom}</p>
         </div>
@@ -26,7 +26,7 @@ export default function MemeCard({ meme }) {
       <img
         key={meme.id}
         src={meme.image}
-        alt={`${meme.template} meme: ${meme.top} / ${meme.bottom}`}
+        alt={meme.caption || `${meme.template} meme: ${meme.top} / ${meme.bottom}`}
         onError={() => setBroken(true)}
         referrerPolicy="no-referrer"
         className="block max-h-72 w-full object-contain"
