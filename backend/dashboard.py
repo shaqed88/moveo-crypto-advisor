@@ -18,6 +18,7 @@ import hashlib
 import json
 import logging
 import os
+import time
 import random
 import re
 from datetime import datetime, timezone
@@ -254,12 +255,15 @@ def rule_based_insight(prefs: Preferences, prices: dict[str, Any] | None, fear_g
     return " ".join(parts)
 
 
-# Seconds each provider gets before the next one is tried (worst case ~15 s, then instant rules)
-PROVIDER_TIMEOUT_S = {"_openrouter": 8.0, "_claude": 7.0}
+# Seconds each provider gets before the next one is tried. Free models are slow, but generation
+# usually starts in the background (login / quiz saved), so the free model gets the longer slot.
+PROVIDER_TIMEOUT_S = {"_openrouter": 15.0, "_claude": 6.0}
 RULE_BASED_LABEL = "Rule-based (no AI provider reachable)"
 
 # Last failure per insight provider, shown in /api/system (status code + message, never the key)
 PROVIDER_ERRORS: dict[str, str] = {}
+# Last successful call per provider: {"model": ..., "seconds": ...}, also in /api/system
+PROVIDER_LAST_OK: dict[str, dict[str, Any]] = {}
 
 
 async def generate_insight(prefs: Preferences, prices: dict[str, Any] | None, news: dict[str, Any] | None,
@@ -268,14 +272,17 @@ async def generate_insight(prefs: Preferences, prices: dict[str, Any] | None, ne
     context = insight_context(prefs, prices, news, fear_greed)
     for name in ("_openrouter", "_claude"):
         provider = globals()[name]  # looked up at call time, so tests can swap a provider in
+        started = time.monotonic()
         try:
             # A hung free model must not keep the dashboard card spinning: give up and fall through
             text, model = await asyncio.wait_for(provider(context), PROVIDER_TIMEOUT_S[name])
             if len(text) >= 40:
+                PROVIDER_LAST_OK[name.lstrip("_")] = {"model": model, "seconds": round(time.monotonic() - started, 1)}
                 return text, model
             PROVIDER_ERRORS[name.lstrip("_")] = f"{model} returned too little text: {text[:120]!r}"
         except Exception as exc:  # noqa: BLE001 - any provider failure falls through to the next
             detail = str(exc) or type(exc).__name__  # TimeoutError has no message
+            detail += f" after {time.monotonic() - started:.1f}s"
             if isinstance(exc, httpx.HTTPStatusError):  # e.g. 404 "no endpoints match your data policy"
                 detail = f"HTTP {exc.response.status_code}: {exc.response.text[:300]}"
             PROVIDER_ERRORS[name.lstrip("_")] = detail

@@ -269,6 +269,7 @@ async def system() -> dict:
         "database": database.backend_name(),
         "version": (os.getenv("RENDER_GIT_COMMIT") or "local")[:7],
         "insight_provider_errors": dashboard.PROVIDER_ERRORS,
+        "insight_provider_last_ok": dashboard.PROVIDER_LAST_OK,
         "uptime_s": round(time.time() - STARTED_AT),
         "providers": tools.TELEMETRY,
         "cache_entries": len(tools._cache._data),
