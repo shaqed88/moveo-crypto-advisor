@@ -166,7 +166,7 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 # Free models come and go on OpenRouter, so send a list: OpenRouter tries them in order
 # ("models" fallback routing). "openrouter/free" is their router to any free model that is up.
 OPENROUTER_MODELS = [m.strip() for m in os.getenv(
-    "OPENROUTER_MODELS", "google/gemma-4-31b-it:free,z-ai/glm-5.3:free,openrouter/free").split(",") if m.strip()]
+    "OPENROUTER_MODELS", "google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free,openrouter/free").split(",") if m.strip()]
 
 INSIGHT_SYSTEM = (
     "You write the 'AI Insight of the Day' for a crypto dashboard. Write 3 or 4 short sentences, "
@@ -205,7 +205,9 @@ async def _openrouter(context: str) -> tuple[str, str]:
         raise RuntimeError("no OPENROUTER_API_KEY")
     async with httpx.AsyncClient(timeout=25) as client:
         resp = await client.post(OPENROUTER_URL, headers={"Authorization": f"Bearer {key}"}, json={
-            "models": OPENROUTER_MODELS[:3], "max_tokens": 400, "temperature": 0.6,
+            # Room for "thinking" models too: their reasoning tokens count against max_tokens
+            "models": OPENROUTER_MODELS[:3], "max_tokens": 1500, "temperature": 0.6,
+            "reasoning": {"effort": "low", "exclude": True},
             "messages": [{"role": "system", "content": INSIGHT_SYSTEM}, {"role": "user", "content": context}],
         })
         resp.raise_for_status()
