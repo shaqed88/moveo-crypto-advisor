@@ -286,7 +286,7 @@ safer thing to show.
 
 | Component | Role |
 |---|---|
-| `AuthLandingView.jsx` | Value proposition, live mini ticker, 3 pillars. A **Sign In / Create Account** card and an **Evaluator / Demo Access** card with one-click demo sign-in |
+| `AuthLandingView.jsx` | Hero, live mini ticker, one sample-allocation card. A **Sign In / Create Account** card and an **Evaluator / Demo Access** card with one-click demo sign-in |
 | `ProfileSetup.jsx` | Onboarding in 2 steps: **the dashboard quiz** (required) and the advisor risk profile (optional, skippable); saved with `PUT /api/profile` |
 | `dashboard/DashboardView.jsx` | The default tab: greeting, social sentiment, refresh, and the 4 cards in a 2×2 grid (chosen content types first, tagged "For you"). Optimistic voting |
 | `dashboard/VoteButtons.jsx` · `MemeCard.jsx` | 👍/👎 (click again to remove) · meme with captions drawn over the template, text-only fallback if the image fails |

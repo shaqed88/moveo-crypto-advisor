@@ -96,7 +96,7 @@ function TickerStrip({ coins, fearGreed }) {
   );
 }
 
-// --- bento preview cards ---------------------------------------------------------------
+// --- preview card ---------------------------------------------------------------
 function Bento({ children, className = "", delay }) {
   return (
     <m.div
@@ -117,51 +117,6 @@ function CardLabel({ icon, children, right }) {
       </span>
       {right}
     </div>
-  );
-}
-
-function SentimentCard({ fearGreed, delay }) {
-  const value = fearGreed?.value ?? 0;
-  const tone = value <= 25 ? "#ef4444" : value <= 45 ? "#f59e0b" : value <= 55 ? "#94a3b8" : "#10b981";
-  // Half circle from left (0) to right (100); the dot sits at the value
-  const angle = Math.PI * (1 - value / 100);
-  const dot = { x: 60 + 46 * Math.cos(angle), y: 58 - 46 * Math.sin(angle) };
-  return (
-    <Bento delay={delay} className="min-h-[156px]">
-      <CardLabel icon="activity" right={
-        <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60" style={{ background: tone }} />
-          <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: tone }} />
-        </span>
-      }>Sentiment pulse</CardLabel>
-      <div className="mt-2 flex items-end gap-3">
-        <svg viewBox="0 0 120 66" className="h-[66px] w-[120px] shrink-0" role="img"
-          aria-label={fearGreed ? `Fear and Greed ${value}, ${fearGreed.classification}` : "Loading sentiment"}>
-          <defs>
-            <linearGradient id="fg-arc" x1="0" x2="1" y1="0" y2="0">
-              <stop offset="0%" stopColor="#ef4444" /><stop offset="50%" stopColor="#f59e0b" /><stop offset="100%" stopColor="#10b981" />
-            </linearGradient>
-          </defs>
-          <path d="M14 58 A46 46 0 0 1 106 58" fill="none" stroke="rgb(255 255 255 / 0.07)" strokeWidth="8" strokeLinecap="round" />
-          {fearGreed && (
-            <>
-              <m.path d="M14 58 A46 46 0 0 1 106 58" fill="none" stroke="url(#fg-arc)" strokeWidth="8" strokeLinecap="round"
-                initial={{ pathLength: 0 }} animate={{ pathLength: Math.max(value / 100, 0.02) }}
-                transition={{ duration: 1.2, delay: delay + 0.2, ease: EASE }} />
-              <m.circle r="5" fill="#0b1120" stroke={tone} strokeWidth="2.5" cx={dot.x} cy={dot.y}
-                initial={{ opacity: 0, scale: 0 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: delay + 1.1 }} />
-            </>
-          )}
-        </svg>
-        <div className="num pb-1">
-          <div className="font-mono text-3xl font-semibold leading-none text-white">{fearGreed ? value : "–"}</div>
-          <div className="mt-1 text-xs font-medium" style={{ color: fearGreed ? tone : undefined }}>
-            {fearGreed?.classification ?? "Loading…"}
-          </div>
-        </div>
-      </div>
-      <p className="mt-2 text-[11px] text-slate-500">Real Fear &amp; Greed Index, refreshed daily.</p>
-    </Bento>
   );
 }
 
@@ -191,69 +146,6 @@ function AllocationCard({ delay }) {
       <p className="mt-3 text-[11px] text-slate-500">
         <span className="text-slate-300 group-hover:text-accent">Computed by code, to the cent.</span> The AI explains it, never calculates it.
       </p>
-    </Bento>
-  );
-}
-
-function useTypewriter(text, delayMs) {
-  const [shown, setShown] = useState("");
-  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  useEffect(() => {
-    if (!text) return undefined;
-    if (reduce) {
-      setShown(text);
-      return undefined;
-    }
-    setShown("");
-    let i = 0;
-    let timer;
-    const start = setTimeout(() => {
-      timer = setInterval(() => {
-        i += 2;
-        setShown(text.slice(0, i));
-        if (i >= text.length) clearInterval(timer);
-      }, 22);
-    }, delayMs);
-    return () => (clearTimeout(start), clearInterval(timer));
-  }, [text, delayMs, reduce]);
-  return shown;
-}
-
-function AgentCard({ coins, fearGreed, delay }) {
-  const btc = coins?.find((c) => c.symbol === "BTC");
-  const answer = btc
-    ? `BTC is ${formatUsd(btc.price_usd)} (${formatPct(btc.change_24h_pct)} in 24h, CoinGecko). ` +
-      (fearGreed ? `Sentiment still reads ${fearGreed.value}/100, ${fearGreed.classification}, ` : "") +
-      "so size any position for volatility, not for the bounce."
-    : "";
-  const typed = useTypewriter(answer, (delay + 0.5) * 1000);
-  const done = answer && typed.length >= answer.length;
-  return (
-    <Bento delay={delay} className="min-h-[178px] sm:col-span-2">
-      <CardLabel icon="spark" right={
-        <span className="flex items-center gap-1.5 text-[10px] text-slate-500">
-          <span className={`h-1.5 w-1.5 rounded-full ${done ? "bg-up" : "live-dot bg-accent"}`} /> {done ? "Grounded answer" : "Calling tools…"}
-        </span>
-      }>AI agent, live</CardLabel>
-      <div className="mt-3 flex justify-end">
-        <span className="rounded-2xl rounded-br-md bg-white/[0.06] px-3 py-1.5 text-xs text-slate-200">Why is Bitcoin moving today?</span>
-      </div>
-      <div className="mt-2 flex gap-2">
-        <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-accent to-accent-2 text-obsidian">
-          <Icon name="spark" className="h-3.5 w-3.5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="num min-h-[2.5rem] text-xs leading-relaxed text-slate-300">
-            {typed || <span className="text-slate-600">get_coin_price_and_metrics · get_fear_greed_index…</span>}
-            {answer && !done && <span className="ml-0.5 inline-block h-3 w-[2px] translate-y-0.5 animate-pulse bg-accent" />}
-          </p>
-          <div className={`mt-2 flex flex-wrap gap-1.5 transition-opacity duration-500 ${done ? "opacity-100" : "opacity-0"}`}>
-            {["CoinGecko verified", "NFA enforced"].map((b) => (
-              <span key={b} className="rounded-full border border-up/25 bg-up/10 px-2 py-0.5 text-[10px] font-medium text-up">✓ {b}</span>
-            ))}
-          </div>
-        </div>
-      </div>
     </Bento>
   );
 }
@@ -329,8 +221,8 @@ export default function AuthLandingView({ onAuthenticated }) {
           <Atmosphere btcUp={btcUp} fear={fear} />
 
           <div className="relative h-full overflow-y-auto">
-            <div className="mx-auto grid max-w-6xl gap-10 px-5 py-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-12 lg:py-12 xl:gap-16">
-              {/* Left: story + live product preview */}
+            <div className="mx-auto grid min-h-full max-w-6xl content-center items-center gap-10 px-5 py-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-12 lg:py-12 xl:gap-16">
+              {/* Left: hero + one product preview */}
               <section className="flex min-w-0 flex-col">
                 <m.div {...rise(0)}><Logo /></m.div>
                 <m.span {...rise(0.05)} className="mt-9 inline-flex w-fit items-center gap-2 rounded-full border border-accent/25 bg-accent/[0.08] px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em] text-accent">
@@ -342,11 +234,10 @@ export default function AuthLandingView({ onAuthenticated }) {
                   <span className="whitespace-nowrap bg-gradient-to-r from-accent via-emerald-300 to-up bg-clip-text text-transparent">Live Market Data</span>
                 </m.h1>
                 <m.p {...rise(0.16)} className="mt-4 max-w-xl text-[15px] leading-relaxed text-slate-400">
-                  A daily dashboard picked for your coins and style, and an advisor that answers in English or Hebrew from
-                  real-time prices, news and sentiment. Every number comes from a tool, never from the model's memory.
+                  A daily dashboard tailored to your coins, with an advisor in English or Hebrew.
                 </m.p>
 
-                {/* Phones: the auth card sits below the previews, so offer the two ways in up front */}
+                {/* Phones: the auth card sits below the hero, so offer the two ways in up front */}
                 <m.div {...rise(0.19)} className="mt-6 flex gap-2 lg:hidden">
                   <button onClick={demoSignIn} disabled={Boolean(busy)}
                     className="flex-1 rounded-xl bg-gradient-to-r from-accent to-accent-2 py-2.5 text-sm font-semibold text-obsidian disabled:opacity-50">
@@ -362,15 +253,13 @@ export default function AuthLandingView({ onAuthenticated }) {
                   <TickerStrip coins={market.coins} fearGreed={market.fearGreed} />
                 </m.div>
 
-                <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <SentimentCard fearGreed={market.fearGreed} delay={0.3} />
-                  <AllocationCard delay={0.38} />
-                  <AgentCard coins={market.coins} fearGreed={market.fearGreed} delay={0.46} />
+                <div className="mt-4">
+                  <AllocationCard delay={0.3} />
                 </div>
               </section>
 
               {/* Right: auth */}
-              <m.section ref={authRef} {...rise(0.2)} className="scroll-mt-4 space-y-4 lg:pt-12">
+              <m.section ref={authRef} {...rise(0.2)} className="scroll-mt-4 space-y-4">
                 <div className="rounded-2xl bg-gradient-to-b from-white/20 via-white/[0.06] to-accent/30 p-px shadow-2xl shadow-black/40">
                   <div className="rounded-[15px] bg-[#0B1120]/80 p-5 backdrop-blur-2xl sm:p-6">
                     <div className="relative grid grid-cols-2 gap-1 rounded-xl border border-white/[0.06] bg-black/25 p-1" role="tablist">
