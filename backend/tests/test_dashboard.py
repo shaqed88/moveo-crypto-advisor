@@ -311,3 +311,68 @@ def test_profile_save_accepts_the_profile_object_as_received(client):
     assert saved.json()["profile"]["risk_tolerance"] == "medium"
     # unknown fields are still refused
     assert client.put("/api/profile", json={"is_admin": True}, headers=headers).status_code == 422
+
+
+# --- insight speed: prewarm, shared task, time limits ---------------------------------
+def test_login_prewarms_todays_insight(client, fake_sources, monkeypatch):
+    calls = []
+
+    async def free_model(context):
+        calls.append(1)
+        return "Prewarmed insight written right after login, long enough to be kept.", "OpenRouter · fake (free)"
+
+    headers = _user(client)
+    email = client.get("/api/auth/me", headers=headers).json()["email"]
+    monkeypatch.setenv("INSIGHT_PREWARM", "1")
+    monkeypatch.setattr(dashboard, "_openrouter", free_model)
+    assert client.post("/api/auth/login", json={"identifier": email, "password": "Sup3rSecret!"}).status_code == 200
+    assert calls == [1]  # written in the background after the login response
+    body = client.get("/api/dashboard/insight", headers=headers).json()
+    assert body["cached"] is True and body["content"].startswith("Prewarmed")
+    assert calls == [1]
+
+
+def test_hung_free_model_falls_through_fast(client, fake_sources, monkeypatch):
+    import asyncio
+    import time
+
+    async def hangs(context):
+        await asyncio.sleep(30)
+
+    async def claude(context):
+        return "Claude stepped in after the free model timed out, with today's numbers.", "Claude · fake"
+
+    monkeypatch.setattr(dashboard, "_openrouter", hangs)
+    monkeypatch.setattr(dashboard, "_claude", claude)
+    monkeypatch.setitem(dashboard.PROVIDER_TIMEOUT_S, "_openrouter", 0.2)
+    started = time.monotonic()
+    body = client.get("/api/dashboard/insight", headers=_user(client)).json()
+    assert time.monotonic() - started < 5
+    assert body["model"] == "Claude · fake" and "TimeoutError" in dashboard.PROVIDER_ERRORS["openrouter"]
+
+
+def test_rule_based_fallback_is_retried_later(client, fake_sources, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    from models import DailyInsight
+
+    async def down(context):
+        raise RuntimeError("down")
+
+    async def back(context):
+        return "The free model is back and wrote a real insight for today.", "OpenRouter · fake (free)"
+
+    headers = _user(client)
+    monkeypatch.setattr(dashboard, "_openrouter", down)
+    monkeypatch.setattr(dashboard, "_claude", down)
+    first = client.get("/api/dashboard/insight", headers=headers).json()
+    assert first["model"] == dashboard.RULE_BASED_LABEL
+    assert client.get("/api/dashboard/insight", headers=headers).json()["cached"] is True  # not hammering
+
+    with database.SessionLocal() as db:  # 11 minutes later...
+        row = db.get(DailyInsight, int(first["id"].split("-")[1]))
+        row.created_at = datetime.now(timezone.utc) - timedelta(minutes=11)
+        db.commit()
+    monkeypatch.setattr(dashboard, "_openrouter", back)
+    again = client.get("/api/dashboard/insight", headers=headers).json()
+    assert again["cached"] is False and again["model"] == "OpenRouter · fake (free)"

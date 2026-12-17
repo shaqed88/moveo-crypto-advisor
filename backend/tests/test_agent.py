@@ -121,3 +121,18 @@ def test_api_failure_rolls_back_the_turn(monkeypatch):
     events = collect(agent, session, "hello")
     assert events[-1]["type"] == "error"
     assert session.messages == []  # history left clean for the next turn
+
+
+def test_onboarding_answers_reach_the_advisor_context():
+    """The advisor should not re-ask what the onboarding quiz already collected."""
+    import json
+
+    import agent
+
+    session = agent.Session()
+    session.preferences = {"first_name": "Dana", "interested_assets": ["BTC", "SOL", "DeFi"],
+                           "investor_type": "nft_collector", "content_types": ["news"]}
+    turn = agent._user_turn(session, "Help me build a crypto portfolio strategy that fits me", "beginner")
+    context = json.loads(turn["content"][0]["text"].removeprefix("<app_context>").removesuffix("</app_context>"))
+    assert context["dashboard_preferences"]["investor_type"] == "nft_collector"
+    assert "Never ask for it again" in agent.SYSTEM_PROMPT

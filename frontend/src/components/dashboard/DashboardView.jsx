@@ -32,14 +32,14 @@ function Sparkline({ points, up }) {
 function Card({ section, forYou, actions, children }) {
   return (
     <section className="card flex min-h-[320px] flex-col p-5" aria-labelledby={`dash-${section.id}`}>
-      <header className="mb-4 flex items-center justify-between gap-3">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex items-center gap-2.5">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/5 text-accent">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/5 text-accent">
             <Icon name={section.icon} className="h-4 w-4" />
           </span>
-          <h2 id={`dash-${section.id}`} className="text-sm font-semibold text-white">{section.title}</h2>
+          <h2 id={`dash-${section.id}`} className="whitespace-nowrap text-sm font-semibold text-white">{section.title}</h2>
           {forYou && (
-            <span className="rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-accent">
+            <span className="shrink-0 whitespace-nowrap rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-accent">
               For you
             </span>
           )}

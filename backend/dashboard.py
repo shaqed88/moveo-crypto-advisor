@@ -13,6 +13,7 @@ Votes on any section are stored in feedback_votes (see models.FeedbackVote).
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -253,6 +254,10 @@ def rule_based_insight(prefs: Preferences, prices: dict[str, Any] | None, fear_g
     return " ".join(parts)
 
 
+# Seconds each provider gets before the next one is tried (worst case ~15 s, then instant rules)
+PROVIDER_TIMEOUT_S = {"_openrouter": 8.0, "_claude": 7.0}
+RULE_BASED_LABEL = "Rule-based (no AI provider reachable)"
+
 # Last failure per insight provider, shown in /api/system (status code + message, never the key)
 PROVIDER_ERRORS: dict[str, str] = {}
 
@@ -261,16 +266,18 @@ async def generate_insight(prefs: Preferences, prices: dict[str, Any] | None, ne
                            fear_greed: Any | None) -> tuple[str, str]:
     """Free model first, then Claude Haiku, then rules. Returns (text, model label)."""
     context = insight_context(prefs, prices, news, fear_greed)
-    for provider in (_openrouter, _claude):
+    for name in ("_openrouter", "_claude"):
+        provider = globals()[name]  # looked up at call time, so tests can swap a provider in
         try:
-            text, model = await provider(context)
+            # A hung free model must not keep the dashboard card spinning: give up and fall through
+            text, model = await asyncio.wait_for(provider(context), PROVIDER_TIMEOUT_S[name])
             if len(text) >= 40:
                 return text, model
-            PROVIDER_ERRORS[provider.__name__.lstrip("_")] = f"{model} returned too little text: {text[:120]!r}"
+            PROVIDER_ERRORS[name.lstrip("_")] = f"{model} returned too little text: {text[:120]!r}"
         except Exception as exc:  # noqa: BLE001 - any provider failure falls through to the next
-            detail = str(exc)
+            detail = str(exc) or type(exc).__name__  # TimeoutError has no message
             if isinstance(exc, httpx.HTTPStatusError):  # e.g. 404 "no endpoints match your data policy"
                 detail = f"HTTP {exc.response.status_code}: {exc.response.text[:300]}"
-            PROVIDER_ERRORS[provider.__name__.lstrip("_")] = detail
-            logger.warning("insight provider %s failed: %s", provider.__name__, detail)
-    return rule_based_insight(prefs, prices, fear_greed), "Rule-based (no AI provider reachable)"
+            PROVIDER_ERRORS[name.lstrip("_")] = detail
+            logger.warning("insight provider %s failed: %s", name, detail)
+    return rule_based_insight(prefs, prices, fear_greed), RULE_BASED_LABEL

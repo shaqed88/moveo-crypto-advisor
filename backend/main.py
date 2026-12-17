@@ -55,7 +55,7 @@ from dotenv import load_dotenv
 truststore.inject_into_ssl()
 load_dotenv()  # must run before agent/tools/database/auth read env vars
 
-from fastapi import Depends, FastAPI, HTTPException, Path, Query, status  # noqa: E402
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Path, Query, status  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import StreamingResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
@@ -97,7 +97,7 @@ from schemas import (  # noqa: E402
     VoteIn,
     VoteOut,
 )
-from seed import seed_demo_account  # noqa: E402
+from seed import DEMO_USERNAME, seed_demo_account  # noqa: E402
 
 logger = logging.getLogger("advisor.api")
 STARTED_AT = time.time()
@@ -108,8 +108,20 @@ async def lifespan(_: FastAPI):
     database.init_db()
     with SessionLocal() as db:
         seed_demo_account(db)
+        demo = find_user(db, DEMO_USERNAME)
+    warm = asyncio.create_task(_keep_demo_insight_ready(demo.id)) if demo and _prewarm_on() else None
     yield
+    if warm:
+        warm.cancel()
     await tools.close_client()
+
+
+async def _keep_demo_insight_ready(user_id: int) -> None:
+    """The keepalive cron keeps this server up, so checking every 20 minutes means the demo
+    account's insight is written soon after midnight UTC, before any reviewer opens it."""
+    while True:
+        await prewarm_insight(user_id)
+        await asyncio.sleep(20 * 60)
 
 
 app = FastAPI(title="CryptoAdvisor AI", lifespan=lifespan)
@@ -326,11 +338,12 @@ def register(body: RegisterIn, db: DB = Depends(get_db)) -> AuthResponse:
 
 
 @app.post("/api/auth/login", response_model=AuthResponse)
-def login(body: LoginIn, db: DB = Depends(get_db)) -> AuthResponse:
+def login(body: LoginIn, background: BackgroundTasks, db: DB = Depends(get_db)) -> AuthResponse:
     user = find_user(db, body.identifier)
     # Same message for "no such user" and "wrong password": don't reveal which emails exist.
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password.")
+    background.add_task(prewarm_insight, user.id)  # runs after the response is sent
     return AuthResponse(token=create_token(user), user=_user_out(user))
 
 
@@ -340,13 +353,15 @@ def me(user: User = Depends(get_current_user)) -> UserOut:
 
 
 @app.put("/api/profile", response_model=UserOut)
-def update_profile(body: ProfileIn, user: User = Depends(get_current_user), db: DB = Depends(get_db)) -> UserOut:
+def update_profile(body: ProfileIn, background: BackgroundTasks, user: User = Depends(get_current_user),
+                   db: DB = Depends(get_db)) -> UserOut:
     for field, value in body.model_dump(exclude_unset=True).items():
         if field == "preferred_currency" or (field == "advisor_mode" and value is None):
             continue
         setattr(user, field, value)
     db.add(user)
     db.commit()
+    background.add_task(prewarm_insight, user.id)  # quiz answers saved: start writing the insight now
     return _user_out(user)
 
 
@@ -395,32 +410,85 @@ def next_meme(exclude: str | None = Query(default=None, max_length=64),
     return dashboard.pick_meme(_dashboard_prefs(user), exclude, _downvoted_memes(db, user))
 
 
-@app.get("/api/dashboard/insight")
-async def daily_insight(user: User = Depends(get_current_user), db: DB = Depends(get_db)) -> dict:
-    """Generated once per user per day (or again if the quiz answers changed), then served from the DB.
-    One model call per user per day keeps the free-tier quota safe."""
-    prefs = _dashboard_prefs(user)
-    day, phash = dashboard.today(), dashboard.prefs_hash(prefs)
-    row = db.scalar(select(DailyInsight).where(DailyInsight.user_id == user.id, DailyInsight.day == day))
-    if row is not None and row.prefs_hash == phash:
-        return _insight_out(row, cached=True)
+# --- AI Insight of the Day ------------------------------------------------------------
+# Generated once per user per day (again if the quiz answers change), then served from the DB.
+# Generation starts early (at login / when the quiz is saved), and the dashboard request joins
+# the same in-flight task, so the card is usually ready by the time it is drawn.
+RULE_BASED_RETRY_S = 10 * 60  # a rules-only fallback is retried with AI after 10 minutes
+_insight_tasks: dict[tuple[int, str, str], asyncio.Task] = {}
 
+
+def _fresh_insight(db: DB, user_id: int, day: str, phash: str) -> DailyInsight | None:
+    row = db.scalar(select(DailyInsight).where(DailyInsight.user_id == user_id, DailyInsight.day == day))
+    if row is None or row.prefs_hash != phash:
+        return None
+    created = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=timezone.utc)
+    if row.model == dashboard.RULE_BASED_LABEL and (datetime.now(timezone.utc) - created).total_seconds() > RULE_BASED_RETRY_S:
+        return None
+    return row
+
+
+async def _generate_insight(user_id: int, prefs: Preferences, day: str, phash: str) -> DailyInsight:
     prices, news, fear_greed = await asyncio.gather(
         dashboard.get_prices(prefs), dashboard.get_news(prefs), tools.get_fear_greed(), return_exceptions=True)
     content, model = await dashboard.generate_insight(
         prefs, None if isinstance(prices, Exception) else prices, None if isinstance(news, Exception) else news,
         None if isinstance(fear_greed, Exception) else fear_greed)
-    if row is None:
-        row = DailyInsight(user_id=user.id, day=day)
-    row.prefs_hash, row.content, row.model = phash, content, model
-    row.created_at = datetime.now(timezone.utc)
-    db.add(row)
+    with SessionLocal() as db:
+        row = db.scalar(select(DailyInsight).where(DailyInsight.user_id == user_id, DailyInsight.day == day))
+        if row is None:
+            row = DailyInsight(user_id=user_id, day=day)
+        row.prefs_hash, row.content, row.model = phash, content, model
+        row.created_at = datetime.now(timezone.utc)
+        db.add(row)
+        try:
+            db.commit()
+        except IntegrityError:  # another server process saved one first: keep it
+            db.rollback()
+            row = db.scalar(select(DailyInsight).where(DailyInsight.user_id == user_id, DailyInsight.day == day))
+        return row
+
+
+def _insight_task(user_id: int, prefs: Preferences) -> asyncio.Task:
+    """One generation per user/day/answers at a time; later callers await the same task."""
+    key = (user_id, dashboard.today(), dashboard.prefs_hash(prefs))
+    task = _insight_tasks.get(key)
+    if task is None:
+        task = asyncio.create_task(_generate_insight(user_id, prefs, key[1], key[2]))
+        _insight_tasks[key] = task
+        task.add_done_callback(lambda _t: _insight_tasks.pop(key, None))
+    return task
+
+
+def _prewarm_on() -> bool:
+    return os.getenv("INSIGHT_PREWARM", "1") == "1"  # tests turn it off (no network)
+
+
+async def prewarm_insight(user_id: int) -> None:
+    """Background job: make sure today's insight exists before the dashboard asks for it."""
+    if not _prewarm_on():
+        return
     try:
-        db.commit()
-    except IntegrityError:  # two tabs generated at once: keep the one already saved
-        db.rollback()
-        row = db.scalar(select(DailyInsight).where(DailyInsight.user_id == user.id, DailyInsight.day == day))
-    return _insight_out(row, cached=False)
+        with SessionLocal() as db:
+            user = db.get(User, user_id)
+            if user is None:
+                return
+            prefs = _preferences(user)
+            if not prefs.is_complete() or _fresh_insight(db, user_id, dashboard.today(), dashboard.prefs_hash(prefs)):
+                return
+        await asyncio.shield(_insight_task(user_id, prefs))
+    except Exception:  # noqa: BLE001 - best effort; the dashboard request will try again
+        logger.exception("insight prewarm failed for user %s", user_id)
+
+
+@app.get("/api/dashboard/insight")
+async def daily_insight(user: User = Depends(get_current_user), db: DB = Depends(get_db)) -> dict:
+    prefs = _dashboard_prefs(user)
+    row = _fresh_insight(db, user.id, dashboard.today(), dashboard.prefs_hash(prefs))
+    if row is not None:
+        return _insight_out(row, cached=True)
+    # shield: if this browser tab closes, the shared generation still finishes for the next request
+    return _insight_out(await asyncio.shield(_insight_task(user.id, prefs)), cached=False)
 
 
 def _insight_out(row: DailyInsight, *, cached: bool) -> dict:
@@ -537,6 +605,8 @@ async def chat(req: ChatRequest, user: User = Depends(get_current_user),
     if session.lock.locked():
         raise HTTPException(409, "Still answering the previous message.")
     session.profile = _profile(user)  # the database is the source of truth
+    session.preferences = {"first_name": (user.name or user.username).split()[0],
+                           **_preferences(user).model_dump()}
     mode = req.mode or user.advisor_mode
     user_id, chat_id, chat_title = user.id, chat_row.id, chat_row.title
 
