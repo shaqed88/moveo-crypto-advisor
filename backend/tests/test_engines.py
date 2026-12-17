@@ -448,3 +448,107 @@ def test_chat_trace_persists_with_the_message(client, monkeypatch):
     msgs = client.get(f"/api/sessions/{sid}/messages", headers=h).json()
     assert msgs[1]["trace"]["total_latency_ms"] == 42 and msgs[1]["trace"]["tools_called"][0]["name"] == "get_fear_greed"
     assert msgs[0]["trace"] is None  # the user's own message has none
+
+
+# =============================================================================
+# verify_news_claim (fact-checker) + anomaly explainer
+# =============================================================================
+def _art(title, source, url, summary=""):
+    return news_aggregator.normalize(title, source, url, summary, None)
+
+
+def test_verify_counts_independent_outlets_through_dedup():
+    arts = news_aggregator.deduplicate([
+        _art("SEC approves spot Solana ETF", "Cointelegraph", "https://ct.com/a"),
+        _art("SEC approves spot Solana ETF", "Decrypt", "https://decrypt.co/b"),           # same headline, 2nd outlet
+        _art("SEC approves spot Solana ETF", "Decrypt", "https://decrypt.co/b?utm=x"),     # same URL: not a new source
+        _art("Bitcoin miners sell coins", "CoinDesk", "https://cd.com/c"),
+    ])
+    assert len(arts) == 2  # the reader sees the story once
+    r = news_aggregator.verify(arts, "Is it true the SEC approved a Solana ETF?")
+    assert r["status"] == "confirmed" and r["independent_sources_count"] == 2
+    assert r["sources"] == ["Cointelegraph", "Decrypt"] and len(r["matching_headlines"]) == 1
+
+
+def test_verify_mixed_and_rumor():
+    one = [_art("Exchange X halts withdrawals", "CoinDesk", "https://cd.com/1")]
+    assert news_aggregator.verify(one, "Exchange X halts withdrawals")["status"] == "mixed"  # single outlet
+    denied = [_art("Exchange X halts withdrawals", "CoinDesk", "https://cd.com/1"),
+              _art("Exchange X denies it halts withdrawals", "Decrypt", "https://d.co/2")]
+    r = news_aggregator.verify(denied, "Exchange X halts withdrawals")
+    assert r["status"] == "mixed" and r["denial_found"] and r["independent_sources_count"] == 2
+    r = news_aggregator.verify(one, "Elon Musk buys a Dogecoin island")
+    assert r == {**r, "status": "unverified_rumor", "independent_sources_count": 0, "matching_headlines": []}
+
+
+def test_verify_news_claim_tool_runs_in_the_agent(monkeypatch):
+    import agent
+
+    async def fake_fetch(force=False):
+        return {"articles": [_art("SEC approves spot Solana ETF", "Cointelegraph", "https://ct.com/a")],
+                "sources": {"Cointelegraph": {"ok": True}, "CoinDesk": {"ok": False}}}
+    monkeypatch.setattr(news_aggregator, "fetch_all", fake_fetch)
+    out = asyncio.run(agent._run_tool(agent.Session(id="t"), "verify_news_claim", {"query": "SEC Solana ETF"}))
+    data = json.loads(out.result_for_llm)
+    assert not out.is_error and data["status"] == "mixed" and data["feeds_checked"] == ["Cointelegraph"]
+    assert out.summary.startswith("Mixed evidence: 1 independent source")
+    bad = asyncio.run(agent._run_tool(agent.Session(id="t"), "verify_news_claim", {"query": "x", "extra": 1}))
+    assert bad.is_error
+
+
+ALERT = {"coin_id": "ethena", "symbol": "ENA", "name": "Ethena", "kind": "price_move", "z_score": 3.0, "value": 13.9,
+         "message": "Ethena jumped +13.9% in 24h."}
+
+
+def test_explainer_skips_llm_without_news_and_uses_it_with_news(monkeypatch):
+    calls = []
+
+    async def fake_llm(a, related):
+        calls.append(related)
+        return "Ethena rose after a listing headline (Decrypt). It is a plausible catalyst.", "OpenRouter · m:free (free)"
+    monkeypatch.setattr(worker, "_llm_explanation", fake_llm)
+    none = asyncio.run(worker.explain(dict(ALERT), [_art("Bitcoin miners sell", "CoinDesk", "https://c/1")], use_llm=True))
+    assert "No clear news catalyst found in the 5 feeds" in none["explanation"] and calls == []
+    news = [_art("Ethena lists on a major exchange", "Decrypt", "https://d/1")]
+    out = asyncio.run(worker.explain(dict(ALERT), news, use_llm=True))
+    assert out["explanation_model"].startswith("OpenRouter") and out["related_news"][0]["source"] == "Decrypt"
+    rules = asyncio.run(worker.explain(dict(ALERT), news, use_llm=False))  # daily budget spent -> rules
+    assert rules["explanation_model"].startswith("Rule-based") and "possible link, not a proven cause" in rules["explanation"]
+
+
+def test_scan_writes_db_and_calls_llm_only_for_new_anomalies(monkeypatch):
+    import uuid as _uuid
+    from types import SimpleNamespace as NS
+
+    coin_id = f"coin-{_uuid.uuid4().hex[:6]}"
+    coins = [NS(model_dump=lambda c=c: c) for c in
+             [_coin(i, 0.5 * (i % 3)) for i in range(30)] +
+             [{**_coin(99, 25.0), "id": coin_id, "symbol": "ZZZ", "name": "Zed"}]]
+
+    async def market(n):
+        return None, coins
+    async def fetch(force=False):
+        return {"articles": [_art("Zed token soars on upgrade", "Decrypt", "https://d/z")], "sources": {}}
+    llm_calls, stores = [], []
+
+    async def fake_llm(a, related):
+        llm_calls.append(a["symbol"])
+        return "Zed rose on an upgrade headline (Decrypt). Possibly related.", "OpenRouter · m:free (free)"
+    real_store = worker._store
+    monkeypatch.setattr(worker.tools, "get_top_market_coins", market)
+    monkeypatch.setattr(news_aggregator, "fetch_all", fetch)
+    monkeypatch.setattr(worker, "_llm_explanation", fake_llm)
+    monkeypatch.setattr(worker, "_store", lambda alerts, day: (stores.append(len(alerts)), real_store(alerts, day)))
+    worker._state["stored"].clear()
+    worker._state["explain_budget"] = ["", 0]
+
+    first = asyncio.run(worker.anomaly_scan())
+    zed = next(a for a in first if a["coin_id"] == coin_id)
+    assert zed["explanation"].startswith("Zed rose") and llm_calls == ["ZZZ"] and stores == [1]
+    asyncio.run(worker.anomaly_scan())  # same anomaly again: no DB write, no LLM call
+    assert llm_calls == ["ZZZ"] and stores == [1]
+    worker._state["stored"].clear()     # a restart forgets memory: the DB check still prevents re-explaining
+    asyncio.run(worker.anomaly_scan())
+    assert llm_calls == ["ZZZ"] and stores == [1]
+    stored = [a for a in worker.recent_alerts(limit=50) if a["coin_id"] == coin_id][0]
+    assert stored["explanation"].startswith("Zed rose")

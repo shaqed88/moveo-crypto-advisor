@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import math
 import re
 import time
 from datetime import datetime, timezone
@@ -122,16 +123,24 @@ def normalize(title: str, source: str, url: str, summary: str, published: Any, e
     }
 
 
-def deduplicate(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep the first (newest) copy of each story: same canonical URL or a near-identical title."""
+def deduplicate(articles: list[dict[str, Any]], *, keep_order: bool = False) -> list[dict[str, Any]]:
+    """Keep the first (newest) copy of each story: same canonical URL or a near-identical title.
+    When another outlet ran the same headline, the kept copy remembers it in _also_reported_by,
+    so the fact-checker still counts it as an independent source."""
     kept: list[dict[str, Any]] = []
     urls: set[str] = set()
-    for art in sorted(articles, key=lambda a: a["_ts"], reverse=True):
+    ordered = articles if keep_order else sorted(articles, key=lambda a: a.get("_ts", 0), reverse=True)
+    for art in ordered:
         key = canonical_url(art["url"])
         if key and key in urls:
             continue
         t = art["title"].lower()
-        if any(SequenceMatcher(None, t, k["title"].lower()).ratio() >= TITLE_SIMILARITY for k in kept):
+        twin = next((k for k in kept if SequenceMatcher(None, t, k["title"].lower()).ratio() >= TITLE_SIMILARITY), None)
+        if twin is not None:
+            others = twin.setdefault("_also_reported_by", [])
+            for src in [art["source"], *art.get("_also_reported_by", [])]:
+                if src != twin["source"] and src not in others:
+                    others.append(src)
             continue
         urls.add(key)
         kept.append(art)
@@ -245,3 +254,81 @@ async def get_news(*, source: str | None = None, coin: str | None = None, sentim
                            category=category)
     return {"articles": [public(a) for a in arts[:limit]], "total": len(arts), "sources": data["sources"],
             "fetched_at": tools._now_iso()}
+
+
+# ---------------------------------------------------------------------------
+# Search + fact-checking across the merged feeds (used by the anomaly explainer and verify_news_claim)
+# ---------------------------------------------------------------------------
+STOPWORDS = {"the", "a", "an", "is", "are", "was", "were", "be", "to", "of", "in", "on", "for", "and", "or", "that",
+             "this", "it", "its", "with", "by", "at", "from", "as", "has", "have", "had", "will", "would", "did", "do",
+             "does", "true", "really", "heard", "about", "said", "says", "news", "rumor", "rumour", "claim", "claims",
+             "report", "reports", "reported", "just", "today", "crypto", "i", "you", "they", "there", "what", "whether",
+             "if", "any", "so", "than", "then", "been", "being", "can", "could", "into", "over", "after", "before"}
+DENIAL_WORDS = re.compile(r"\b(den(y|ies|ied)|false|fake|hoax|debunk\w*|not true|misleading|refute\w*|scam alert)\b", re.I)
+
+
+def key_terms(query: str) -> list[str]:
+    words = re.findall(r"[A-Za-z0-9$][A-Za-z0-9.$-]*", query)
+    out: list[str] = []
+    for w in words:
+        lw = w.lower().strip(".-")
+        if len(lw) >= 2 and lw not in STOPWORDS and lw not in out:
+            out.append(lw)
+    return out[:12]
+
+
+def _term_hits(term: str, text: str) -> bool:
+    return re.search(rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", text) is not None
+
+
+def search(articles: list[dict[str, Any]], terms: list[str], *, min_hits: int | None = None) -> list[dict[str, Any]]:
+    """Articles mentioning enough of the terms (title hits count double), best first, near-duplicates removed."""
+    if not terms:
+        return []
+    need = min_hits if min_hits is not None else (1 if len(terms) <= 2 else max(2, math.ceil(len(terms) * 0.5)))
+    scored = []
+    for a in articles:
+        title, body = a["title"].lower(), (a.get("summary") or "").lower()
+        hits = sum(1 for t in terms if _term_hits(t, title) or _term_hits(t, body))
+        if hits >= need:
+            score = hits + sum(1 for t in terms if _term_hits(t, title))
+            scored.append((score, a))
+    scored.sort(key=lambda x: (x[0], x[1].get("_ts", 0)), reverse=True)
+    return deduplicate([a for _, a in scored], keep_order=True)
+
+
+def verify(articles: list[dict[str, Any]], query: str) -> dict[str, Any]:
+    """confirmed: 2+ independent outlets report it. mixed: one outlet only, or a matching headline
+    denies / debunks it. unverified_rumor: nothing in the feeds."""
+    terms = key_terms(query)
+    matches = search(articles, terms)
+    outlets = sorted({source_family(src) for a in matches for src in [a["source"], *a.get("_also_reported_by", [])]})
+    denied = any(DENIAL_WORDS.search(f"{a['title']} {a.get('summary') or ''}") for a in matches)
+    if not matches:
+        status = "unverified_rumor"
+    elif len(outlets) >= 2 and not denied:
+        status = "confirmed"
+    else:
+        status = "mixed"
+    return {
+        "status": status,
+        "independent_sources_count": len(outlets),
+        "sources": outlets,
+        "matching_headlines": [{"title": a["title"], "source": a["source"], "url": a["url"], "sentiment": a["sentiment"]}
+                               for a in matches[:6]],
+        "search_terms": terms,
+        "denial_found": denied,
+    }
+
+
+async def verify_claim(query: str) -> dict[str, Any]:
+    data = await fetch_all()  # 5 sources in parallel, each with its own timeout; deduplicated; cached 2 min
+    ok = [name for name, st in data["sources"].items() if st["ok"]]
+    return {**verify(data["articles"], query), "feeds_checked": ok, "feeds_total": len(data["sources"])}
+
+
+def coin_terms(symbol: str, name: str) -> list[str]:
+    terms = [name.lower()]
+    if len(symbol) >= 3 and symbol.lower() not in STOPWORDS:
+        terms.append(symbol.lower())
+    return terms

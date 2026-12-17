@@ -49,6 +49,11 @@ class UpdateProfileInput(BaseModel):
     investment_horizon: Optional[InvestmentHorizon] = None
 
 
+class VerifyClaimInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str = Field(min_length=3, max_length=300)
+
+
 class NewsInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     category: str = Field(default="ALL", min_length=1, max_length=20, pattern=r"^[A-Za-z0-9_-]+$")

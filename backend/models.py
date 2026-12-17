@@ -161,4 +161,8 @@ class AnomalyAlert(Base):
     value: Mapped[float] = mapped_column(Float)  # the 24h % change, or volume / market cap
     message: Mapped[str] = mapped_column(String(300))
     day: Mapped[str] = mapped_column(String(10), index=True)
+    # Anomaly explainer: 2 sentences linking the move to the news feeds (nullable: auto-migration)
+    explanation: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    explanation_model: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    related_news: Mapped[Optional[list[dict[str, Any]]]] = mapped_column(JSON, nullable=True)
     detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)

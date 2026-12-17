@@ -37,12 +37,29 @@ function AnomalyBanner({ anomalies, onInvestigate, onCommittee }) {
       </span>
       <div className="min-w-0 flex-1 basis-56">
         <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-300">
-          Live market anomaly{anomalies.length > 1 ? ` · ${(i % anomalies.length) + 1} of ${anomalies.length}` : ""}
+          Hot signal · live market anomaly{anomalies.length > 1 ? ` · ${(i % anomalies.length) + 1} of ${anomalies.length}` : ""}
         </p>
         <p className="mt-0.5 text-sm text-slate-200">
           <span className={`font-semibold ${up ? "text-up" : "text-red-300"}`}>{a.symbol}</span> · {a.message}
           <span className="num ml-1 font-mono text-[11px] text-slate-500">z = {a.z_score}</span>
         </p>
+        {a.explanation && (
+          <p className="mt-1.5 border-l-2 border-amber-400/40 pl-2.5 text-[13px] leading-relaxed text-slate-300">
+            <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-amber-300/80">Why?</span>
+            {a.explanation}
+            <span className="ml-1.5 font-mono text-[10px] text-slate-500">· {a.explanation_model}</span>
+          </p>
+        )}
+        {a.related_news?.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {a.related_news.slice(0, 3).map((n) => (
+              <a key={n.url} href={n.url} target="_blank" rel="noopener noreferrer" title={n.title}
+                className="max-w-[16rem] truncate rounded-full border border-line px-2 py-0.5 text-[11px] text-slate-400 hover:border-line-strong hover:text-white">
+                {n.source} ↗ {n.title}
+              </a>
+            ))}
+          </div>
+        )}
       </div>
       <div className="flex max-w-full flex-wrap gap-2">
         {anomalies.length > 1 && (

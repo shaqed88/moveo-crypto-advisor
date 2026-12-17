@@ -35,6 +35,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+import news_aggregator
 import tools
 from database import SessionLocal
 from models import AnomalyAlert, DailyInsight
@@ -47,7 +48,8 @@ SCAN_UNIVERSE = 50
 STABLE_SYMBOLS = {"USDT", "USDC", "DAI", "USDE", "FDUSD", "TUSD", "USDS", "PYUSD", "USD1", "BUIDL", "USDTB"}
 
 _state: dict[str, Any] = {"last_scan_at": None, "last_error": None, "alerts": [], "stored": set(),
-                          "insight_done": set(), "runs": {"anomaly_scan": 0, "precompute_insights": 0}}
+                          "insight_done": set(), "runs": {"anomaly_scan": 0, "precompute_insights": 0},
+                          "explained": {}, "explain_budget": ["", 0]}
 _scheduler = None
 
 
@@ -104,8 +106,94 @@ async def anomaly_scan() -> list[dict[str, Any]]:
     _state.update(alerts=found, last_scan_at=now.isoformat(), last_error=None)
     new = [a for a in found if (a["coin_id"], a["kind"], day) not in _state["stored"]]
     if new:  # touch the database only when there is something new to keep
-        await asyncio.to_thread(_store, new, day)
+        known = await asyncio.to_thread(_known_today, day)  # survives restarts: no re-explaining after a deploy
+        fresh = [a for a in new if (a["coin_id"], a["kind"]) not in known]
+        _state["stored"].update((a["coin_id"], a["kind"], day) for a in new if (a["coin_id"], a["kind"]) in known)
+        if fresh:
+            await explain_all(fresh, day)
+            await asyncio.to_thread(_store, fresh, day)
+    for a in found:  # the live list carries the stored explanation too
+        a.update(_state["explained"].get((a["coin_id"], a["kind"], day), {}))
     return found
+
+
+# --- anomaly explainer ------------------------------------------------------------------------
+EXPLAIN_PER_DAY = int(os.getenv("ANOMALY_EXPLAIN_PER_DAY", "4"))  # LLM calls/day: the free quota is 50
+EXPLAIN_TIMEOUT_S = float(os.getenv("ANOMALY_EXPLAIN_TIMEOUT_S", "25"))
+EXPLAIN_SYSTEM = (
+    "You explain one unusual crypto price move in exactly 2 short sentences for a retail investor. "
+    "Use ONLY the numbers and headlines given. If a headline plausibly explains the move, name it and its outlet; "
+    "if none clearly does, say 'No clear news catalyst found in the 5 feeds.' Never invent facts, never give advice.")
+
+
+def rule_explanation(a: dict[str, Any], related: list[dict[str, Any]]) -> str:
+    move = f"{a['name']} {'rose' if a['value'] > 0 else 'fell'} {abs(a['value']):.1f}% in 24h"
+    if a["kind"] == "volume_spike":
+        move = f"{a['name']} traded {a['value']:.0%} of its market cap in 24h"
+    if not related:
+        return f"{move}, an outlier versus the top coins (z = {a['z_score']}). No clear news catalyst found in the 5 feeds."
+    top = related[0]
+    more = f" and {len(related) - 1} more related headline(s)" if len(related) > 1 else ""
+    return (f"{move}, an outlier versus the top coins (z = {a['z_score']}). The feeds carry \"{top['title']}\" "
+            f"({top['source']}){more}: a possible link, not a proven cause.")
+
+
+async def _llm_explanation(a: dict[str, Any], related: list[dict[str, Any]]) -> tuple[str, str]:
+    import agent  # lazy: the agent module is heavy and optional here
+    import free_llm
+
+    heads = "\n".join(f"- {r['title']} ({r['source']})" for r in related[:4])
+    user = f"<move>{a['message']}</move>\n<headlines>\n{heads}\n</headlines>"
+    clients = [agent._get_client()]
+    if agent.is_free(clients[0]) and free_llm.claude_fallback_on():
+        clients.append(agent._anthropic_client())
+    for client in clients:
+        try:
+            resp = await asyncio.wait_for(client.messages.create(
+                model=agent.MODEL, max_tokens=300, system=EXPLAIN_SYSTEM,
+                messages=[{"role": "user", "content": user}]), EXPLAIN_TIMEOUT_S)
+            text = " ".join(b.text for b in resp.content if b.type == "text").strip()
+            if len(text) >= 40:
+                return text[:600], agent.model_label(client)
+        except Exception as exc:  # noqa: BLE001 - next provider, then the rules
+            logger.warning("anomaly explainer: %s", exc)
+    raise RuntimeError("no model answered")
+
+
+async def explain(a: dict[str, Any], articles: list[dict[str, Any]], *, use_llm: bool) -> dict[str, Any]:
+    related = news_aggregator.search(articles, news_aggregator.coin_terms(a["symbol"], a["name"]), min_hits=1)[:4]
+    related = [{"title": r["title"], "source": r["source"], "url": r["url"]} for r in related]
+    text, model = rule_explanation(a, related), "Rule-based (news cross-check)"
+    if related and use_llm:  # no matching news -> no LLM call needed: the honest answer is already known
+        try:
+            text, model = await _llm_explanation(a, related)
+        except RuntimeError:
+            pass
+    return {"explanation": text, "explanation_model": model, "related_news": related}
+
+
+async def explain_all(alerts: list[dict[str, Any]], day: str) -> None:
+    try:
+        articles = (await news_aggregator.fetch_all())["articles"]
+    except Exception as exc:  # noqa: BLE001 - feeds down: explain from the numbers only
+        logger.warning("anomaly explainer: news unavailable: %s", exc)
+        articles = []
+    if _state["explain_budget"][0] != day:
+        _state["explain_budget"] = [day, 0]
+        _state["explained"] = {k: v for k, v in _state["explained"].items() if k[2] == day}
+    for a in alerts:
+        use_llm = a["kind"] == "price_move" and _state["explain_budget"][1] < EXPLAIN_PER_DAY
+        info = await explain(a, articles, use_llm=use_llm)
+        if info["explanation_model"] != "Rule-based (news cross-check)":
+            _state["explain_budget"][1] += 1
+        a.update(info)
+        _state["explained"][(a["coin_id"], a["kind"], day)] = info
+
+
+def _known_today(day: str) -> set[tuple[str, str]]:
+    with SessionLocal() as db:
+        return {(c, k) for c, k in db.execute(select(AnomalyAlert.coin_id, AnomalyAlert.kind)
+                                               .where(AnomalyAlert.day == day)).all()}
 
 
 def _store(alerts: list[dict[str, Any]], day: str) -> None:
@@ -118,6 +206,9 @@ def _store(alerts: list[dict[str, Any]], day: str) -> None:
                 row = AnomalyAlert(coin_id=a["coin_id"], kind=a["kind"], day=day)
             row.symbol, row.name, row.z_score, row.value, row.message = (a["symbol"], a["name"], a["z_score"],
                                                                          a["value"], a["message"][:300])
+            row.explanation = a.get("explanation")
+            row.explanation_model = (a.get("explanation_model") or "")[:80] or None
+            row.related_news = a.get("related_news")
             row.detected_at = datetime.now(timezone.utc)
             db.add(row)
             _state["stored"].add(key)
@@ -138,6 +229,7 @@ def recent_alerts(hours: int = 24, limit: int = 10) -> list[dict[str, Any]]:
         out.setdefault((r.coin_id, r.kind), {
             "coin_id": r.coin_id, "symbol": r.symbol, "name": r.name, "kind": r.kind, "z_score": r.z_score,
             "value": r.value, "message": r.message, "day": r.day, "active": False,
+            "explanation": r.explanation, "explanation_model": r.explanation_model, "related_news": r.related_news or [],
             "detected_at": (r.detected_at if r.detected_at.tzinfo else r.detected_at.replace(tzinfo=timezone.utc)).isoformat()})
     return sorted(out.values(), key=lambda a: (a["active"], abs(a["z_score"])), reverse=True)[:limit]
 
@@ -201,4 +293,5 @@ def status() -> dict[str, Any]:
             for j in (_scheduler.get_jobs() if _scheduler else [])]
     return {"running": _scheduler is not None, "jobs": jobs, "runs": _state["runs"],
             "last_anomaly_scan": _state["last_scan_at"], "last_error": _state["last_error"],
-            "active_anomalies": len(_state["alerts"])}
+            "active_anomalies": len(_state["alerts"]),
+            "ai_explanations_today": _state["explain_budget"][1], "ai_explanations_per_day": EXPLAIN_PER_DAY}
