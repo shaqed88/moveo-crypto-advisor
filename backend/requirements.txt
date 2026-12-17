@@ -1,0 +1,17 @@
+anthropic==2.21.0
+fastapi==0.168.1
+uvicorn[standard]==0.57.0
+httpx==0.29.0
+pydantic==2.14.4
+python-dotenv==1.2.4
+truststore==0.10.5
+
+# database + auth
+SQLAlchemy==2.1.10
+psycopg[binary]==3.3.10     # only used when DATABASE_URL points at PostgreSQL / Supabase
+passlib[bcrypt]==1.9.6
+bcrypt==4.0.1               # passlib reads bcrypt's version info; 4.0.x is the compatible line
+PyJWT==2.15.1
+
+# tests
+pytest

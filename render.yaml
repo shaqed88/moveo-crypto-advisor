@@ -1,0 +1,23 @@
+# Render Blueprint: the FastAPI backend (free web service).
+# The React frontend is on Cloudflare Pages and reaches this service through a
+# same-origin proxy (frontend/functions/api/[[path]].js), so no CORS setup is needed.
+services:
+  - type: web
+    name: moveo-crypto-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /api/health
+    envVars:
+      - key: JWT_SECRET          # signs login tokens; Render generates a long random value once
+        generateValue: true
+      - key: DATABASE_URL        # Supabase -> Connect -> Session pooler URI (IPv4)
+        sync: false
+      - key: OPENROUTER_API_KEY  # free model for the AI Insight of the Day
+        sync: false
+      - key: ANTHROPIC_API_KEY   # optional: the AI Advisor chat + insight fallback
+        sync: false
+      - key: COINGECKO_DEMO_API_KEY  # optional: higher CoinGecko rate limit
+        sync: false
