@@ -1,10 +1,11 @@
-import TracePanel from "../TracePanel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAffinity, getAnomalies, getDailyMeme, getDashboard, getInsight, getMeme, remixMeme, sendVote } from "../../api";
 import { changeClass, formatPct, formatUsd, timeAgo } from "../../format";
 import { CONTENT_TYPES, investorLabel } from "../../profile";
 import Icon from "../Icon";
 import CommitteeModal from "../CommitteeModal";
+import Tag, { SENTIMENT_TONE } from "../Tag";
+import TracePanel from "../TracePanel";
 import MemeCard from "./MemeCard";
 import PersonalizationPanel from "./PersonalizationPanel";
 import VoteButtons from "./VoteButtons";
@@ -14,15 +15,11 @@ const SECTIONS = [
   { id: "news", title: "Market News", icon: "news", wants: "news" },
   { id: "prices", title: "Coin Prices", icon: "chart", wants: "charts" },
   { id: "ai_insight", title: "AI Insight of the Day", icon: "spark", wants: null },
-  { id: "meme", title: "Fun Crypto Meme", icon: "smile", wants: "fun" },
+  { id: "meme", title: "Meme Studio", icon: "smile", wants: "fun" },
 ];
 
 const voteKey = (section, id) => `${section}:${id}`;
-const SENTIMENT_STYLE = {
-  Bullish: "bg-up/10 text-up",
-  Bearish: "bg-down/10 text-red-300",
-  Neutral: "bg-white/5 text-slate-400",
-};
+const REMIX_TONES = [["analyst", "Analyst"], ["degen", "More degen"], ["sarcastic", "Sarcastic"]];
 
 function AnomalyBanner({ anomalies, onInvestigate, onCommittee }) {
   const [i, setI] = useState(0);
@@ -31,13 +28,10 @@ function AnomalyBanner({ anomalies, onInvestigate, onCommittee }) {
   const up = a.kind === "volume_spike" || a.value > 0;
   return (
     <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/30 bg-amber-400/[0.06] px-4 py-3" role="status">
-      <span className="relative flex h-2.5 w-2.5 shrink-0">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-60" />
-        <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-400" />
-      </span>
+      <span className="live-dot h-2 w-2 shrink-0 rounded-full bg-amber-400" />
       <div className="min-w-0 flex-1 basis-56">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-300">
-          Hot signal · live market anomaly{anomalies.length > 1 ? ` · ${(i % anomalies.length) + 1} of ${anomalies.length}` : ""}
+        <p className="text-xs font-medium text-amber-300">
+          Hot signal: unusual move{anomalies.length > 1 ? ` · ${(i % anomalies.length) + 1} of ${anomalies.length}` : ""}
         </p>
         <p className="mt-0.5 text-sm text-slate-200">
           <span className={`font-semibold ${up ? "text-up" : "text-red-300"}`}>{a.symbol}</span> · {a.message}
@@ -54,7 +48,7 @@ function AnomalyBanner({ anomalies, onInvestigate, onCommittee }) {
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {a.related_news.slice(0, 3).map((n) => (
               <a key={n.url} href={n.url} target="_blank" rel="noopener noreferrer" title={n.title}
-                className="max-w-[16rem] truncate rounded-full border border-line px-2 py-0.5 text-[11px] text-slate-400 hover:border-line-strong hover:text-white">
+                className="max-w-[16rem] truncate rounded border border-line px-2 py-0.5 text-[11px] text-slate-400 hover:border-line-strong hover:text-white">
                 {n.source} ↗ {n.title}
               </a>
             ))}
@@ -93,27 +87,26 @@ function Sparkline({ points, up }) {
   );
 }
 
+/** Every card has the same three parts: a header bar, the content, and a footer line. */
 function Card({ section, forYou, actions, children }) {
   return (
-    <section className="card flex min-h-[320px] flex-col p-5" aria-labelledby={`dash-${section.id}`}>
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div className="flex items-center gap-2.5">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/5 text-accent">
-            <Icon name={section.icon} className="h-4 w-4" />
-          </span>
-          <h2 id={`dash-${section.id}`} className="whitespace-nowrap text-sm font-semibold text-white">{section.title}</h2>
-          {forYou && (
-            <span className="shrink-0 whitespace-nowrap rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-accent">
-              For you
-            </span>
-          )}
+    <section className="card flex min-h-[380px] min-w-0 flex-col overflow-hidden transition-colors hover:border-line-strong" aria-labelledby={`dash-${section.id}`}>
+      <header className="flex min-h-13 items-center justify-between gap-3 border-b border-line bg-surface-2 px-4 py-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Icon name={section.icon} className="h-4 w-4 shrink-0 text-slate-400" />
+          <h2 id={`dash-${section.id}`} className="truncate text-sm font-semibold text-white">{section.title}</h2>
+          {forYou && <Tag tone="accent" className="max-sm:hidden" title="You asked for this in your quiz">For you</Tag>}
         </div>
         {actions}
       </header>
-      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col p-4">{children}</div>
     </section>
   );
 }
+
+const Foot = ({ children }) => (
+  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-[11px] text-slate-500">{children}</div>
+);
 
 function Unavailable({ message, onRetry }) {
   return (
@@ -269,10 +262,10 @@ export default function DashboardView({ user, onAsk }) {
       }
       return (
         <>
-          <blockquote className="flex-1 text-[15px] leading-relaxed text-slate-200">{insight.content}</blockquote>
+          <blockquote dir="auto" className="flex-1 text-base leading-relaxed text-pretty text-slate-100">{insight.content}</blockquote>
           <TracePanel trace={insight.trace} />
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-            <p className="text-[11px] text-slate-500">
+          <Foot>
+            <p>
               {insight.pending && <span className="live-dot mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" />}
               {insight.model} · new every day · <span className="text-slate-400">Not financial advice</span>
             </p>
@@ -282,60 +275,47 @@ export default function DashboardView({ user, onAsk }) {
             >
               Ask the AI Advisor <Icon name="arrow" className="h-3.5 w-3.5" />
             </button>
-          </div>
+          </Foot>
         </>
       );
     }
     if (loading && !data) return <Skeleton />;
     if (s.id === "meme") {
+      const daily = meme?.id?.startsWith("ai-");
       return (
         <>
-          <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5">
-            {meme?.id?.startsWith("ai-") && (
-              <span className="rounded-full border border-up/40 bg-up/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-up">
-                {meme.ai_generated ? "✨ AI meme of the day" : "Meme of the day"}
-              </span>
-            )}
-            {meme?.remixed && (
-              <span className="rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-accent">
-                Remix · {meme.tone}{meme.ai_generated ? "" : " (template)"}
-              </span>
-            )}
-            {meme?.match_reason && (
-              <p className="rounded-full border border-accent-2/40 bg-accent-2/10 px-2.5 py-0.5 text-[11px] font-medium text-indigo-200">
-                {meme.match_reason}
-              </p>
-            )}
-          </div>
-          <div className="flex flex-1 items-center">
-            <MemeCard meme={meme} />
+          <MemeCard meme={meme} dimmed={!!remixing} />
+          <div className="mt-3 flex min-h-5 flex-wrap items-center gap-1.5">
+            {daily && <Tag tone="up" dot>{meme.ai_generated ? "AI meme of the day" : "Meme of the day"}</Tag>}
+            {meme?.remixed && <Tag tone="accent" dot>Remix: {meme.tone}{meme.ai_generated ? "" : " (template)"}</Tag>}
+            {meme?.match_reason && <span className="min-w-0 truncate text-xs text-slate-400" title={meme.match_reason}>{meme.match_reason}</span>}
           </div>
           {meme?.source_headline && (
-            <p className="mt-2 text-center text-[11px] text-slate-500" dir="auto">
+            <p className="mt-1.5 line-clamp-2 text-xs text-slate-500" dir="auto">
               Inspired by: <span className="text-slate-400">“{meme.source_headline}”</span>
             </p>
           )}
-          {(meme?.id?.startsWith("ai-") || meme?.remixed) && <TracePanel trace={meme.trace} className="self-center" />}
-          <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5" aria-label="Remix this meme">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">Remix</span>
-            {[["analyst", "🤓 Analyst"], ["degen", "🦍 More degen"], ["sarcastic", "😏 Sarcastic"]].map(([tone, label]) => (
-              <button key={tone} onClick={() => remix(tone)} disabled={!!remixing}
-                aria-pressed={meme?.tone === tone}
-                className={`rounded-full border px-2.5 py-1 text-[11px] transition disabled:opacity-50 ${
-                  meme?.tone === tone ? "border-accent/60 bg-accent/15 text-white" : "border-line text-slate-300 hover:border-accent/50 hover:text-white"}`}>
-                {remixing === tone ? "Remixing…" : label}
+          {(daily || meme?.remixed) && <TracePanel trace={meme.trace} />}
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
+            <div className="flex rounded-lg border border-line bg-surface-2 p-0.5" role="group" aria-label="Remix the caption">
+              {REMIX_TONES.map(([tone, label]) => (
+                <button key={tone} onClick={() => remix(tone)} disabled={!!remixing || !meme} aria-pressed={meme?.tone === tone}
+                  className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-wait ${
+                    remixing === tone ? "live-dot bg-accent/15 text-accent" : meme?.tone === tone ? "bg-white/10 text-white" : "text-slate-400 enabled:hover:text-white"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              {aiMeme && meme?.id !== aiMeme.id && (
+                <button onClick={() => setMeme(aiMeme)} className="rounded-lg px-2.5 py-2 text-xs font-medium text-slate-300 transition-colors hover:text-white">
+                  Today's meme
+                </button>
+              )}
+              <button onClick={nextMeme} className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-accent/50 hover:text-white">
+                <Icon name="refresh" className="h-3.5 w-3.5" /> Next meme
               </button>
-            ))}
-          </div>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
-            {aiMeme && meme?.id !== aiMeme.id && (
-              <button onClick={() => setMeme(aiMeme)} className="inline-flex items-center gap-1.5 rounded-lg border border-up/40 bg-up/10 px-3 py-2 text-xs font-medium text-up hover:bg-up/20">
-                ✨ AI meme of the day
-              </button>
-            )}
-            <button onClick={nextMeme} className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-white/[0.04] px-4 py-2 text-xs font-medium text-slate-200 hover:border-accent/50 hover:text-white">
-              <Icon name="refresh" className="h-3.5 w-3.5" /> Next Meme
-            </button>
+            </div>
           </div>
         </>
       );
@@ -351,7 +331,7 @@ export default function DashboardView({ user, onAsk }) {
                 {c.image ? <img src={c.image} alt="" className="h-7 w-7 rounded-full" /> : <span className="h-7 w-7 rounded-full bg-white/10" />}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-white">{c.name}</p>
-                  <p className="text-[11px] text-slate-500">{c.symbol}</p>
+                  <p className="font-mono text-[11px] text-slate-500">{c.symbol}</p>
                 </div>
                 {wanted.has("charts") && <Sparkline points={c.sparkline} up={(c.change_7d_pct ?? 0) >= 0} />}
                 <div className="num w-28 text-right">
@@ -364,9 +344,7 @@ export default function DashboardView({ user, onAsk }) {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-[11px] text-slate-500">
-            {p.source}{wanted.has("charts") ? " · lines show the last 7 days" : ""}
-          </p>
+          <Foot>{p.source}{wanted.has("charts") ? " · lines show the last 7 days" : ""}</Foot>
         </>
       );
     }
@@ -375,21 +353,21 @@ export default function DashboardView({ user, onAsk }) {
     if (!n || n.error) return <Unavailable message={n?.error} onRetry={() => load(meme?.id)} />;
     return (
       <>
-        <ul className="flex-1 space-y-1">
+        <ul className="-my-1 flex-1 divide-y divide-line">
           {n.articles.map((a) => (
-            <li key={a.id} className="group flex items-start gap-3 rounded-lg px-2 py-2 hover:bg-white/[0.03]">
+            <li key={a.id} className="flex items-start gap-3 py-3">
               <div className="min-w-0 flex-1">
-                <a href={a.url} target="_blank" rel="noreferrer" className="line-clamp-2 text-sm text-slate-200 hover:text-accent">
+                <a href={a.url} target="_blank" rel="noreferrer" className="line-clamp-2 text-sm leading-snug text-slate-100 transition-colors hover:text-accent">
                   {a.title}
                 </a>
-                <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                <p className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                   <span>{a.source}</span>
                   {a.published_at && <span>· {timeAgo(a.published_at)}</span>}
                   {a.sentiment && a.sentiment !== "Neutral" && (
-                    <span className={`rounded px-1.5 py-px font-medium ${SENTIMENT_STYLE[a.sentiment]}`}>{a.sentiment}</span>
+                    <Tag tone={SENTIMENT_TONE[a.sentiment]} dot>{a.sentiment}</Tag>
                   )}
                   {a.assets.map((t) => (
-                    <span key={t} className="rounded bg-accent/10 px-1.5 py-px font-medium text-accent">{t}</span>
+                    <Tag key={t}>{t}</Tag>
                   ))}
                 </p>
               </div>
@@ -398,9 +376,7 @@ export default function DashboardView({ user, onAsk }) {
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-[11px] text-slate-500">
-          {n.fallback ? "⚠ " : ""}{n.source} · your coins first, then what you voted up
-        </p>
+        <Foot>{n.fallback ? "Saved list: feeds are down · " : ""}{n.source} · your coins first, then what you voted up</Foot>
       </>
     );
   };
@@ -426,14 +402,14 @@ export default function DashboardView({ user, onAsk }) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-[1400px] px-4 pt-6 pb-16 md:px-6">
+      <div className="mx-auto max-w-[1280px] px-4 pt-6 pb-16 md:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-sm text-slate-400">
               {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
             </p>
             <h1 className="mt-1 text-2xl font-semibold text-white">
-              {greeting}{user.name ? `, ${user.name.split(" ")[0]}` : ""} 👋
+              {greeting}{user.name ? `, ${user.name.split(" ")[0]}` : ""}
             </h1>
             <p className="mt-1 text-sm text-slate-400">
               Your daily briefing for <span className="text-slate-200">{investorLabel(prefs.investor_type)}</span> ·{" "}

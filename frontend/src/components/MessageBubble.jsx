@@ -16,6 +16,8 @@ const mdComponents = {
       <table {...props} />
     </div>
   ),
+  // The disclaimer is always English, so inside a Hebrew answer it needs its own direction
+  blockquote: ({ node, ...props }) => <blockquote dir="auto" {...props} />,
   a: ({ node, ...props }) => <a target="_blank" rel="noreferrer" {...props} />,
 };
 
@@ -23,18 +25,20 @@ export default function MessageBubble({ message, showFollowups = false, onFollow
   if (message.role === "user") {
     return (
       <div className="flex justify-end">
-        <div dir="auto" className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-line bg-surface px-4 py-2.5 text-[15px] text-slate-100">
+        <div dir="auto" className="max-w-[85%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm border border-line bg-surface px-4 py-2.5 text-[15px] text-slate-100">
           {message.text}
         </div>
       </div>
     );
   }
 
+  // Chips follow the answer's direction, like the text above them
+  const dir = /[\u0590-\u05FF]/.test(message.text) ? "rtl" : "ltr";
   const waiting = message.streaming && !message.text && message.tools.length === 0;
 
   return (
     <div className="flex gap-3">
-      <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-accent to-accent-2 text-obsidian">
+      <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-accent text-obsidian">
         <Icon name="spark" className="h-4 w-4" />
       </div>
       <div className="min-w-0 flex-1">
@@ -54,16 +58,16 @@ export default function MessageBubble({ message, showFollowups = false, onFollow
         <NewsChips articles={message.news} />
         {!message.streaming && <TracePanel trace={message.trace} />}
         {showFollowups && message.followups?.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2" aria-label="Suggested follow-ups">
+          <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Suggested follow-ups" dir={dir}>
             {message.followups.map((f) => (
               <button
                 key={f}
                 dir="auto"
                 onClick={() => onFollowup(f)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/[0.06] px-3 py-1.5 text-xs text-slate-200 transition hover:border-accent/60 hover:bg-accent/15 hover:text-white"
+                className="group inline-flex items-center gap-2 rounded-full border border-line-strong px-3.5 py-2 text-start text-[13px] text-slate-200 transition-colors hover:border-accent/60 hover:bg-accent/10 hover:text-white"
               >
-                <Icon name="arrow" className="h-3 w-3 text-accent" />
                 {f}
+                <Icon name="arrow" className="h-3.5 w-3.5 shrink-0 text-slate-500 group-hover:text-accent rtl:rotate-180" />
               </button>
             ))}
           </div>

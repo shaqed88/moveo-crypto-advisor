@@ -21,7 +21,7 @@ const RISK_STEPS = [
 ];
 
 const PRIMARY_BTN =
-  "inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-accent to-accent-2 px-6 py-3 text-sm font-semibold text-obsidian shadow-lg shadow-accent/10 transition hover:brightness-110 disabled:cursor-not-allowed disabled:from-slate-700 disabled:to-slate-700 disabled:text-slate-400 disabled:shadow-none";
+  "inline-flex items-center gap-2 rounded-xl bg-accent px-6 py-3 text-sm font-semibold text-obsidian shadow-lg shadow-accent/10 transition hover:brightness-110 disabled:cursor-not-allowed disabled:from-slate-700 disabled:to-slate-700 disabled:text-slate-400 disabled:shadow-none";
 
 function Question({ n, title, hint, done, children }) {
   return (

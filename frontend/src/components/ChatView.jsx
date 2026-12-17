@@ -46,7 +46,7 @@ function WelcomeCard({ user, fearGreed, onPick, onFill }) {
     <div className="flex min-h-full flex-col items-center justify-center py-6">
       <div className="card w-full max-w-[680px] p-6 sm:p-8">
         <div className="flex items-start gap-4">
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-accent to-accent-2 text-obsidian shadow-lg shadow-accent/10">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-accent text-obsidian shadow-lg shadow-accent/10">
             <Icon name="spark" className="h-6 w-6" />
           </span>
           <div>
@@ -98,7 +98,8 @@ export default function ChatView({
   const inputRef = useRef(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    bottomRef.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "end" });
   }, [messages]);
 
   const submit = (text) => {
@@ -169,7 +170,7 @@ export default function ChatView({
                 e.preventDefault();
                 submit(input);
               }}
-              className="flex items-end gap-2 rounded-2xl border border-line bg-surface p-1.5 focus-within:border-accent/50"
+              className="flex items-end gap-2 rounded-xl border border-line-strong bg-surface p-1.5 focus-within:border-accent/50"
             >
               <button
                 type="button"
@@ -192,8 +193,8 @@ export default function ChatView({
                   }
                 }}
                 rows={1}
-                placeholder="Ask anything about crypto… (English or עברית)"
-                className="max-h-40 min-h-[44px] flex-1 resize-none bg-transparent px-3 py-3 text-[15px] text-white placeholder:text-slate-500 focus:outline-none"
+                placeholder="Ask anything about crypto…"
+                className="max-h-40 min-h-[44px] min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-[15px] text-white placeholder:text-slate-500 focus:outline-none focus-visible:outline-none"
               />
               <button
                 type="submit"

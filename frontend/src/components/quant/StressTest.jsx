@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { formatMoney } from "../../format";
 
-const ICON = { crypto_winter: "❄", rates_spike: "🏦", bull_breakout: "🚀" };
 const label = (s) => `${s.name} ${s.btc_shock_pct > 0 ? "+" : ""}${s.btc_shock_pct}%`;
 
 /** Animate a number from its previous value to `target` (ease-out, ~0.8 s). */
@@ -54,7 +53,7 @@ export default function StressTest({ stress }) {
               }`}
             >
               <div className="text-sm font-semibold text-white">
-                {ICON[s.id]} {label(s)}
+                {label(s)}
               </div>
               <div className="text-[11px] text-slate-500">
                 BTC {s.btc_shock_pct > 0 ? "+" : ""}
@@ -138,7 +137,7 @@ export function StressWidget({ stress }) {
         {stress.scenarios.map((s) => (
           <div key={s.id} className="border-b border-line p-4 sm:border-b-0">
             <div className="text-xs font-semibold text-white">
-              {ICON[s.id]} {s.name}
+              {s.name}
             </div>
             <div className="text-[10px] text-slate-500">
               BTC {s.btc_shock_pct > 0 ? "+" : ""}

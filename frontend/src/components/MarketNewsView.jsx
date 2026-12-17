@@ -5,6 +5,7 @@ import { changeClass, formatCompactUsd, formatPct, formatUsd, timeAgo } from "..
 import MarketHeatmap from "./charts/MarketHeatmap";
 import PriceChart from "./charts/PriceChart";
 import Icon from "./Icon";
+import Tag, { SENTIMENT_TONE } from "./Tag";
 
 const NEWS_FILTERS = ["ALL", "BTC", "ETH", "SOL", "DEFI", "REGULATION"];
 const SHOWN = 8;
@@ -84,12 +85,6 @@ const SENTIMENTS = [
   { id: "Bearish", label: "Bearish", on: "bg-down/15 text-red-300" },
   { id: "Neutral", label: "Neutral", on: "bg-white/10 text-slate-200" },
 ];
-const SENTIMENT_BADGE = {
-  Bullish: "border-up/30 bg-up/10 text-up",
-  Bearish: "border-down/30 bg-down/10 text-red-300",
-  Neutral: "border-line bg-white/5 text-slate-400",
-};
-
 function Pill({ active, onClick, children, activeClass = "bg-white/10 text-white" }) {
   return (
     <button onClick={onClick} aria-pressed={active}
@@ -145,9 +140,7 @@ function NewsCard({ a, onAsk }) {
         <span>·</span>
         <span>{timeAgo(a.published_at)}</span>
         {a.sentiment && (
-          <span className={`ml-auto rounded-full border px-2 py-px text-[10px] font-medium ${SENTIMENT_BADGE[a.sentiment]}`}>
-            {a.sentiment}
-          </span>
+          <Tag tone={SENTIMENT_TONE[a.sentiment]} dot className="ml-auto">{a.sentiment}</Tag>
         )}
       </div>
       <a href={a.url} target="_blank" rel="noreferrer" className="mt-2 text-sm leading-snug font-semibold text-white hover:text-accent">

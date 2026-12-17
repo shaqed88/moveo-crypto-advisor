@@ -13,7 +13,7 @@ export default function Navbar({ view, onView, profile, mode, onOpenProfile, onN
   return (
     <header className="border-b border-line bg-obsidian/90 backdrop-blur">
       <div className="mx-auto grid max-w-[1400px] grid-cols-[1fr_auto] items-center gap-3 px-4 py-2.5 md:grid-cols-[1fr_auto_1fr] md:px-6">
-        <Logo />
+        <Logo compact />
 
         {/* Center tabs: own full-width row on phones, short labels until there is room (xl) */}
         <nav
@@ -30,7 +30,7 @@ export default function Navbar({ view, onView, profile, mode, onOpenProfile, onN
                   aria-current={active ? "page" : undefined}
                   className={`mx-0.5 inline-flex shrink-0 items-center whitespace-nowrap gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition sm:px-4 ${
                     active
-                      ? "bg-gradient-to-r from-accent to-accent-2 text-obsidian shadow-md shadow-accent/20"
+                      ? "bg-accent text-obsidian shadow-md shadow-accent/20"
                       : "bg-accent/10 text-accent hover:bg-accent/15"
                   }`}
                 >

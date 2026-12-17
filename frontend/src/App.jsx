@@ -41,6 +41,7 @@ export default function App() {
   // undefined = still checking the saved token, null = signed out
   const [user, setUser] = useState(token.get() ? undefined : null);
   // Onboarding shows after the first sign-in, until the dashboard quiz is answered (saved in the DB)
+  const signedIn = Boolean(user);
   const [onboarding, setOnboarding] = useState(false);
 
   const [view, setView] = useState("dashboard"); // "dashboard" | "market" | "advisor" | "portfolio"
@@ -87,11 +88,12 @@ export default function App() {
 
   // Fear & Greed feeds the gauge and the welcome card (server caches it for 5 min)
   useEffect(() => {
+    if (!signedIn) return undefined; // the landing page makes no requests
     const load = () => getTicker().then((d) => setFearGreed(d.fear_greed)).catch(() => {});
     load();
     const id = setInterval(load, 300_000);
     return () => clearInterval(id);
-  }, []);
+  }, [signedIn]);
 
   const onAuthenticated = (res) => {
     token.set(res.token);

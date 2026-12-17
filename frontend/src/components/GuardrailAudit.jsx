@@ -128,7 +128,7 @@ export default function GuardrailAudit() {
         <button
           onClick={run}
           disabled={running}
-          className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-accent to-accent-2 px-4 py-2 text-sm font-semibold text-obsidian transition hover:brightness-110 disabled:opacity-50"
+          className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-obsidian transition hover:brightness-110 disabled:opacity-50"
         >
           <Icon name="shield" className="h-4 w-4" />
           {running ? "Auditing…" : summary ? "Run again" : "Run Live Guardrail Audit"}

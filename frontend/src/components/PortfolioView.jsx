@@ -52,7 +52,7 @@ function analysisPrompt(alloc, risk) {
 
 function Segmented({ options, value, onChange }) {
   return (
-    <div className="grid gap-1 rounded-xl border border-line bg-surface-2 p-1" style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+    <div className="grid gap-1 rounded-xl border border-line bg-surface-2 p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map(([v, label]) => (
         <button
           key={v}
@@ -139,7 +139,7 @@ export default function PortfolioView({ defaultRisk, onAnalyze }) {
           See how an amount splits across a risk tier at live prices. The math is done by a deterministic calculator, not by AI.
         </p>
 
-        <div className="mt-6 grid gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
           <div className="space-y-5">
             <div className="card space-y-6 p-5">
               <div>
@@ -197,7 +197,7 @@ export default function PortfolioView({ defaultRisk, onAnalyze }) {
                 <button
                   onClick={() => onAnalyze(analysisPrompt(result, riskMetrics?.risk_tolerance === risk ? riskMetrics : null))}
                   disabled={!result || loading}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-accent to-accent-2 px-4 py-3 text-sm font-semibold text-obsidian transition hover:brightness-110 disabled:opacity-40"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-obsidian transition hover:brightness-110 disabled:opacity-40"
                 >
                   <Icon name="spark" className="h-4 w-4" /> Analyze this portfolio with AI
                 </button>

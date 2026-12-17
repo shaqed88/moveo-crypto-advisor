@@ -3,7 +3,7 @@
 A personalized crypto investor dashboard (the Moveo "AI Crypto Advisor" task) plus a conversational AI advisor.
 After signing up with **name, email and password**, a short **onboarding quiz** (assets, investor type, content
 types) is saved as preferences, and the **Daily Dashboard** shows 4 sections built from them: **Market News**,
-**Coin Prices**, an **AI Insight of the Day** (free model on OpenRouter) and a **Fun Crypto Meme**. Every section
+**Coin Prices**, an **AI Insight of the Day** (free model on OpenRouter) and a **Fun Crypto Meme** (the "Meme Studio" card). Every section
 has 👍/👎 voting stored in the database as training data.
 
 On top of the brief: a conversational crypto research assistant with saved chat history and a clean, dark fintech UI.
@@ -289,7 +289,7 @@ safer thing to show.
 
 | Component | Role |
 |---|---|
-| `AuthLandingView.jsx` | Hero, live mini ticker, one sample-allocation card. A **Sign In / Create Account** card and an **Evaluator / Demo Access** card with one-click demo sign-in |
+| `AuthLandingView.jsx` · `landing/DashboardMockup.jsx` · `landing/AuthDialog.jsx` | Public landing page: hero, an interactive product preview built from static sample data (no API request before sign-in), and the **Sign In / Create Account** dialog (native `<dialog>`) with one-click **Launch Demo Workspace** |
 | `ProfileSetup.jsx` | Onboarding in 2 steps: **the dashboard quiz** (required) and the advisor risk profile (optional, skippable); saved with `PUT /api/profile` |
 | `dashboard/DashboardView.jsx` | The default tab: greeting, social sentiment, refresh, and the 4 cards in a 2×2 grid (chosen content types first, tagged "For you"). Optimistic voting |
 | `dashboard/VoteButtons.jsx` · `MemeCard.jsx` | 👍/👎 (click again to remove) · meme with captions drawn over the template, text-only fallback if the image fails |
@@ -341,7 +341,7 @@ Guardrails are layered. The prompt asks for good behavior, and the code guarante
 | **Historical VaR (with parametric shown)** | Crypto returns have fat tails; the empirical 5th percentile doesn't assume a normal distribution |
 | **Code checks + LLM judge for the audit** | Code catches hard facts cheaply and reliably; the judge catches tone and partial compliance a regex can't |
 | **recharts in its own chunk** | ~137 KB gzipped, cached by the browser separately from app code |
-| **framer-motion via `LazyMotion`** | Only the sign-in screen animates (staggered entrance, sliding tab pill, live previews). `LazyMotion` + `m` components load just the features used, `MotionConfig reducedMotion="user"` respects the OS "reduce motion" setting, and the mouse spotlight updates CSS variables instead of re-rendering React. Measured layout shift (CLS) on load: 0.0001 |
+| **CSS motion, no animation library** | The few animations (dialog, status dots, bars) are plain CSS, so framer-motion was removed. One global `prefers-reduced-motion` rule turns them off. Preview panels share one grid cell and cards have fixed header and image heights, so nothing jumps: measured layout shift (CLS) on load was 0 |
 | **SSE over `fetch()`** | One-way stream. `EventSource` can neither POST nor send an `Authorization` header |
 
 ## Trade-offs and next steps
