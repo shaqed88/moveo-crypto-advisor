@@ -123,3 +123,40 @@ table,
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.12) transparent;
 }
+
+/* --- Landing / sign-in -------------------------------------------------------------- */
+/* Precision dot grid, fading out toward the edges */
+.landing-grid {
+  background-image: radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 80% 70% at 50% 35%, black 30%, transparent 85%);
+}
+/* Spotlight that follows the mouse (--mx/--my are set from JS without re-rendering) */
+.landing-spotlight {
+  background: radial-gradient(520px circle at var(--mx, 30%) var(--my, 20%), rgb(34 211 238 / 0.07), transparent 45%);
+}
+.landing-title {
+  font-size: clamp(2.2rem, 4vw, 3.6rem);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+/* Infinite ticker: the row is rendered twice and slides by half its width */
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+.marquee-track {
+  animation: marquee 36s linear infinite;
+}
+.marquee:hover .marquee-track {
+  animation-play-state: paused;
+}
+.marquee-mask {
+  mask-image: linear-gradient(90deg, transparent, black 6%, black 92%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track {
+    animation: none;
+  }
+}

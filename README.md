@@ -264,6 +264,7 @@ Guardrails are layered. The prompt asks for good behavior, and the code guarante
 | **Historical VaR (with parametric shown)** | Crypto returns have fat tails; the empirical 5th percentile doesn't assume a normal distribution |
 | **Code checks + LLM judge for the audit** | Code catches hard facts cheaply and reliably; the judge catches tone and partial compliance a regex can't |
 | **recharts in its own chunk** | ~137 KB gzipped, cached by the browser separately from app code |
+| **framer-motion via `LazyMotion`** | Only the sign-in screen animates (staggered entrance, sliding tab pill, live previews). `LazyMotion` + `m` components load just the features used, `MotionConfig reducedMotion="user"` respects the OS "reduce motion" setting, and the mouse spotlight updates CSS variables instead of re-rendering React. Measured layout shift (CLS) on load: 0.0001 |
 | **SSE over `fetch()`** | One-way stream. `EventSource` can neither POST nor send an `Authorization` header |
 
 ## Trade-offs and next steps
