@@ -11,7 +11,7 @@ investor type, content types) and gets a daily dashboard built from those answer
 - **Market News:** free RSS feeds from several crypto outlets, the user's coins first. If every feed is down, a static list is shown.
 - **Coin Prices:** live CoinGecko prices for the coins the user chose.
 - **AI Insight of the Day:** written by a free OpenRouter model once per user per day, then stored.
-- **Fun Crypto Meme:** matched to the user and the market mood.
+- **Fun Crypto Meme** (the "Meme Studio" card): matched to the user and the market mood.
 
 Each section has 👍/👎 voting. A vote is stored with a snapshot of what was shown and the user's preferences, and it
 already influences how news and memes are ranked for that user.

@@ -24,7 +24,7 @@ the voting and the meme. I kept the earlier features as extras.
 - **Hosting.** I chose Cloudflare for the site. Claude Code recommended Render for the Python backend and Neon for the database, and I agreed.
 - **Scope.** I kept the simulator, market tab, safety audit and chat history when we reviewed what to cut.
 - **Memes.** I asked to expand the library and suggested connecting a meme site, which became the imgflip integration.
-- **Design.** I rejected a cluttered single-screen layout and later a generic landing page, and then simplified the landing page again.
+- **Design.** I rejected a cluttered single-screen layout and later a generic landing page, then simplified the landing page again, and finally asked for a dark "fintech terminal" look with a static product preview.
 
 ## Where the AI was wrong, and how it was caught
 
