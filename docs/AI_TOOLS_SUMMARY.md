@@ -28,10 +28,6 @@ Every feature went through the same loop:
 4. **My review.** I looked at the running app and decided what to change next.
 5. **Deploy.** A push to GitHub deployed the site to Cloudflare. The agent then checked the live site.
 
-I started on a conversational advisor before the official brief arrived. When it came, we compared it with what
-existed and built the missing parts: the quiz, the daily dashboard, the voting and the meme. I kept the earlier
-features as extras.
-
 ## Rules I gave the agent
 
 - **Everything free.** I moved all AI features from a paid Claude model to free OpenRouter models, and accepted the
@@ -51,5 +47,3 @@ features as extras.
   "fintech terminal" look with a static product preview.
 - **Beginners first.** Plain words instead of jargon (full coin names, dollars before coin amounts, "what if Bitcoin
   drops 30%"), and an English / Hebrew switch for the whole site.
-- **Less is more.** I removed a developer panel ("How I got this": timings, cache, cost per answer). The brief did not
-  ask for it, and it made the cards harder to read. The server still saves that data.
