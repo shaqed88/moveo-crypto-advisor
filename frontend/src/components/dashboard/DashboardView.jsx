@@ -6,7 +6,6 @@ import { CONTENT_TYPES, investorLabel } from "../../profile";
 import Icon from "../Icon";
 import CommitteeModal from "../CommitteeModal";
 import Tag, { SENTIMENT_TONE } from "../Tag";
-import TracePanel from "../TracePanel";
 import MemeCard from "./MemeCard";
 import PersonalizationPanel from "./PersonalizationPanel";
 import VoteButtons from "./VoteButtons";
@@ -290,7 +289,6 @@ export default function DashboardView({ user, onAsk, onOpenMarket }) {
       return (
         <>
           <blockquote dir="auto" className="flex-1 text-base leading-relaxed text-pretty text-slate-100">{insight.content}</blockquote>
-          <TracePanel trace={insight.trace} />
           <Foot>
             <p>
               {insight.pending && <span className="live-dot me-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" />}
@@ -322,7 +320,6 @@ export default function DashboardView({ user, onAsk, onOpenMarket }) {
               {t("Inspired by:")} <span className="text-slate-400">“{meme.source_headline}”</span>
             </p>
           )}
-          {(daily || meme?.remixed) && <TracePanel trace={meme.trace} />}
           <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
             <div className="flex rounded-lg border border-line bg-surface-2 p-0.5" role="group" aria-label={t("Remix the caption")}>
               {REMIX_TONES.map(([tone, label]) => (
