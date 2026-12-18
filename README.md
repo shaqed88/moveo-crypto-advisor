@@ -34,13 +34,13 @@ enforced in the prompt and in code, and a **live red-team evaluator** proves it 
 | Free APIs and free-tier AI only | CoinGecko, RSS, alternative.me Fear & Greed, OpenRouter `:free`. (A paid Claude backup exists but is off by default) |
 
 ```
- Sign In / Create Account ──▶ (new users) 3-step profile setup ──▶ workspace          JWT in localStorage
-┌─ Navbar: Logo │ Market & News │ ★ AI Advisor ★ │ Portfolio Simulator │ System · Profile pill · New ─┐
-│  Market & News            │ History │ AI Advisor (820px)            │ Portfolio Simulator          │
-│  coin grid (no stables)   │ drawer  │ welcome card + 4 starters     │ $500–$100k · one-time / DCA  │
-│  F&G gauge, news cards    │ (DB)    │ step pills, cards, sources    │ save to account              │
-│  "Ask AI" on every card ──┼────────▶│ follow-up chips  ◀────────────┼─ "Analyze with AI" (JSON)    │
-└───────────────────────────┴─────────┴───────────────────────────────┴──────────────────────────────┘
+ Sign In / Create Account ──▶ (new users) 2-step profile setup ──▶ workspace          JWT in localStorage
+┌─ Navbar: Logo │ Today │ Market │ ★ Advisor ★ │ Portfolio │ EN/עב · System · My Profile · New ──────────────────┐
+│  Today (dashboard)   │ Market & News            │ History │ AI Advisor (820px)        │ Portfolio Simulator  │
+│  news · prices       │ coin grid (no stables)   │ drawer  │ welcome card + 4 starters │ $500–$100k           │
+│  AI insight · meme   │ F&G gauge, news cards    │ (DB)    │ step pills, cards         │ all at once / monthly│
+│  votes on everything │ "Ask AI" on every card ──┼────────▶│ follow-up chips ◀─────────┼─ "Analyze with AI"  │
+└──────────────────────┴──────────────────────────┴─────────┴───────────────────────────┴──────────────────────┘
         │ public: /market /news /ticker /portfolio /system     │ Bearer JWT: /chat (SSE) /sessions /profile /portfolios
         ▼                                                      ▼
    FastAPI: main.py (routes) · auth.py (bcrypt + JWT) · agent.py (Claude loop + guardrails)
@@ -101,6 +101,7 @@ $env:RUN_LIVE_TESTS=1; python -m pytest -q -m live   # 3 behavioral tests on the
 | `tests/test_dashboard.py` | **The Moveo features:** email sign-up + login by email or username, unique usernames from email prefixes, quiz answers saved and validated, dashboard needs login + onboarding, one failing source doesn't blank the page, prices follow the user's assets in order, news puts the user's coins first and falls back to static, meme never repeats and skips downvoted ones, the insight uses the free model and is cached per day (and regenerated when answers change), falls back Claude → rules, votes upsert / change / remove with a snapshot, users can't see each other's votes, an **old database gains the new columns on startup**, health checks the DB |
 | `tests/test_api.py` | Public endpoints: market, news, portfolio validation, provider outage returns 503 |
 | `tests/test_agent.py` | The agent loop: tool round-trips, parallel tool results in one message, invalid arguments returned to the model, API failure rolls back the turn |
+| `tests/test_free_llm.py` | The free-model adapter: Anthropic-style tool calls and results translated to OpenRouter and back, stop reasons, bad JSON, structured output validated, a streamed answer rebuilt, a clear message when the daily quota is used up, the paid backup off by default |
 | `tests/test_engines.py` | **The intelligence layer:** bandit updates and their exact undo, `rebuild == online`, ranking learns BTC over DOGE yet still explores; news dedup by URL and near-identical title, sentiment with negation, a hung feed and a broken feed don't stop the others, filters; meme library tags, Extreme Fear prefers fear memes with a `match_reason`, `exclude_ids` never repeats until exhausted, downvotes never return; committee schema with models down (labelled rule fallbacks, NFA, cache) and with structured LLM output; Z-score math, outliers and volume spikes flagged, quiet markets and stablecoins not; endpoints for affinity, memes, anomalies and the committee |
 
 Tests use a temporary SQLite database (`tests/conftest.py`), so they never touch your real data.
@@ -297,8 +298,8 @@ safer thing to show.
 |---|---|
 | `AuthLandingView.jsx` · `landing/DashboardMockup.jsx` · `landing/AuthDialog.jsx` | Public landing page: hero, an interactive product preview built from static sample data (no API request before sign-in), and the **Sign In / Create Account** dialog (native `<dialog>`) with one-click **Launch Demo Workspace** |
 | `ProfileSetup.jsx` | Onboarding in 2 steps: **the dashboard quiz** (required) and the advisor risk profile (optional, skippable); saved with `PUT /api/profile` |
-| `dashboard/DashboardView.jsx` | The default tab: greeting, social sentiment, refresh, and the 4 cards in a 2×2 grid (chosen content types first, tagged "For you"). Optimistic voting |
-| `dashboard/VoteButtons.jsx` · `MemeCard.jsx` | 👍/👎 (click again to remove) · meme with captions drawn over the template, text-only fallback if the image fails |
+| `dashboard/DashboardView.jsx` | The default tab: greeting, social sentiment, refresh, an unusual-move banner in plain words (the z-score is behind "Details"), and the 4 cards in a 2×2 grid (chosen content types first, tagged "For you"). The news card shows the top 4 with a "View all news" button. Optimistic voting |
+| `dashboard/VoteButtons.jsx` · `MemeCard.jsx` | 👍/👎 (click again to remove) · meme with captions drawn over the template, text-only fallback if the image fails. Templates whose blank space is not at the top and bottom (for example The Scroll of Truth) get a fixed text box in `LAYOUTS`, and the text shrinks to fit, so it never covers the comic's own words |
 | `Navbar.jsx` · `LangToggle.jsx` | Tabs (AI Advisor is the highlighted center tab), EN / עב language toggle, System button, a short **My Profile** button (the full profile is in its hover hint and in the drawer), New Chat |
 | `ProfileDrawer.jsx` | Edit dashboard interests, profile and Beginner/Analyst mode (saved to the account), sign out |
 | `ChatView.jsx` + `ChatHistory.jsx` | Collapsible history drawer (grouped Today / Yesterday / …, switch, delete) and a centered chat. An empty chat shows a **welcome card**: a personal greeting plus 4 starter cards. "Analyze a Specific Coin" pre-fills the input so the user types the coin |
@@ -309,7 +310,7 @@ safer thing to show.
 | `quant/RiskMetrics.jsx` · `BacktestChart.jsx` · `StressTest.jsx` | Shared by the Quant Lab and the chat widgets |
 | `GuardrailsModal.jsx` + `GuardrailAudit.jsx` | Provider health, latency, safety rules, and the live audit with PASS/FAIL badges, latency, checks, the judge's reason and the model's answer |
 | `MarketNewsView.jsx` | Heatmap + chart on top, coin grid with **Hide stablecoins** on by default (also hides tokenized gold and loans), Fear & Greed gauge, news with filters, **Ask AI** everywhere |
-| `PortfolioView.jsx` | Log-scale slider, **One-Time vs Monthly DCA (6/12)**, risk tier, **Save Portfolio** and a saved list (click to load). **Analyze with AI** sends the exact JSON breakdown |
+| `PortfolioView.jsx` · `AllocationCard.jsx` | Log-scale slider, **All at once vs Monthly (6/12 months)**, risk cards that say what a 30% Bitcoin drop would do to each level, **Save Portfolio** and a saved list (click to load). Coins show full names ("Bitcoin (BTC)") and a plain role, with the dollar amount first. **Analyze with AI** sends the exact JSON breakdown |
 
 ## Guardrail architecture
 

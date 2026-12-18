@@ -26,6 +26,7 @@ vote, but it learns each user separately and cannot transfer what it learned bet
    ignored it" looks the same as "never saw it".
 2. **The probability that each item was shown.** This allows a new ranking to be evaluated on old data.
 3. **Prompt version** for each AI text, next to the model name that is already stored.
+4. **Interface language** (English or Hebrew), because the same item can be liked in one language and not the other.
 
 ## 3. Training the recommender
 

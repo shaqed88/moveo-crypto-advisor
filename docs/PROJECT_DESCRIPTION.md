@@ -40,6 +40,8 @@ risk number is computed in Python, never by the AI. When a data source fails, th
   a shock, such as BTC falling 30% or an exchange collapsing, would do to the portfolio.
 - **Unusual-move alerts:** every 15 minutes the app compares the daily moves of the top 50 coins and flags a coin that
   moved far more than the others (2.5 standard deviations). The AI can then look for news that explains it.
+- **Hebrew interface:** an EN / עב switch translates the whole site and flips it to right-to-left. In Hebrew mode the
+  AI is asked in Hebrew, so it answers in Hebrew.
 - **System screen:** the live status and response time of each part (proxy, server, database, prices, news, AI), and
   a button that simulates CoinGecko blocking our requests, to show the app falls back to saved prices.
 
