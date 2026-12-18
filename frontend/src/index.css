@@ -177,3 +177,10 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Language switch: a quick cross-fade of the whole page (see setLang in i18n.jsx) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 260ms;
+  animation-timing-function: ease-out;
+}

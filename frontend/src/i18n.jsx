@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import HE from "./i18n.he.js";
 
 /*
@@ -39,8 +40,21 @@ export function LangRoot({ App }) {
     apply(l);
     localStorage.setItem(KEY, l);
   }, [l]);
+  // A short cross-fade instead of a hard jump: the browser snapshots the old page, we switch
+  // text and direction in one go, then it fades to the new one. Skipped where unsupported
+  // or when the user asked for less motion.
+  const setLang = (next) => {
+    if (next === l) return;
+    const swap = () => {
+      apply(next);
+      flushSync(() => setL(next));
+    };
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (document.startViewTransition && !calm) document.startViewTransition(swap);
+    else swap();
+  };
   return (
-    <Ctx.Provider value={{ lang: l, setLang: setL }}>
+    <Ctx.Provider value={{ lang: l, setLang }}>
       <App />
     </Ctx.Provider>
   );
