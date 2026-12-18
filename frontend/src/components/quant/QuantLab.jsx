@@ -1,3 +1,4 @@
+import { t } from "../../i18n.jsx";
 import { useEffect, useState } from "react";
 import { getBacktest, getRisk, getStress } from "../../api";
 import BacktestChart from "./BacktestChart";
@@ -110,7 +111,7 @@ export default function QuantLab({ amount, risk, onRisk }) {
     errors[k] && (
       <p className="mb-3 text-xs text-amber-300">
         {errors[k]}
-        {retryIn[k] != null && <span className="text-slate-400"> · retrying automatically in {retryIn[k]}s</span>}
+        {retryIn[k] != null && <span className="text-slate-400"> · {t("retrying automatically in {n}s", { n: retryIn[k] })}</span>}
       </p>
     );
 
@@ -119,22 +120,21 @@ export default function QuantLab({ amount, risk, onRisk }) {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-semibold text-white">
-            Quant Lab
+            {t("Quant Lab")}
             <span className="rounded-full border border-accent/30 bg-accent/10 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-accent uppercase">
-              Deterministic
+              {t("Fixed formulas")}
             </span>
           </h2>
           <p className="text-xs text-slate-500">
-            Computed in Python from real daily CoinGecko prices, never by the AI. Hover a <span className="text-slate-300">?</span> for
-            the formula.
+            {t("Computed from real daily CoinGecko prices by fixed formulas, never by the AI. Hover a ? to see what a number means.")}
           </p>
         </div>
-        <Toggle options={[[90, "90 days"], [180, "180 days"]]} value={windowDays} onChange={setWindowDays} />
+        <Toggle options={[[90, t("90 days")], [180, t("180 days")]]} value={windowDays} onChange={setWindowDays} />
       </div>
 
       <Panel
-        title="Risk & return"
-        subtitle={data.risk ? `${data.risk.start_date} → ${data.risk.end_date} · buy-and-hold · stablecoins at $1` : "Loading price history…"}
+        title={t("Risk & return")}
+        subtitle={data.risk ? `${data.risk.start_date} → ${data.risk.end_date} · ${t("bought once and held · digital dollars stay at $1")}` : t("Loading price history…")}
         loading={loading.risk}
       >
         {err("risk")}
@@ -149,21 +149,21 @@ export default function QuantLab({ amount, risk, onRisk }) {
       </Panel>
 
       <Panel
-        title="DCA vs. lump sum · historical backtest"
-        subtitle="What would have happened if you had invested this amount at the start of the window"
-        right={<Toggle options={[["biweekly", "Bi-weekly"], ["monthly", "Monthly"]]} value={frequency} onChange={setFrequency} />}
+        title={t("Monthly vs. all at once · what would have happened")}
+        subtitle={t("What would have happened if you had invested this amount at the start of the window")}
+        right={<Toggle options={[["biweekly", t("Every 2 weeks")], ["monthly", t("Monthly")]]} value={frequency} onChange={setFrequency} />}
         loading={loading.backtest}
       >
         {err("backtest")}
         {data.backtest ? <BacktestChart backtest={data.backtest} /> : !errors.backtest && <Skeleton h={330} />}
       </Panel>
 
-      <Panel title="Stress test" subtitle="One click: the exact dollar impact of a macro shock on today's holdings" loading={loading.stress}>
+      <Panel title={t("Stress test")} subtitle={t("One click: how many dollars a big market event would cost today's holdings")} loading={loading.stress}>
         {err("stress")}
         {data.stress ? <StressTest stress={data.stress} /> : !errors.stress && <Skeleton h={160} />}
       </Panel>
 
-      <Panel title="What-If stress test" subtitle="Shocks by asset class on your latest saved portfolio · computed in quant.py, not by the AI">
+      <Panel title={t("What if…? on your saved portfolio")} subtitle={t("Shocks by type of coin on your latest saved portfolio · computed by a fixed formula, not by the AI")}>
         <WhatIfCard />
       </Panel>
     </div>

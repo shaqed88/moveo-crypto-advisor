@@ -1,3 +1,4 @@
+import { t } from "../../i18n.jsx";
 import { useState } from "react";
 import { runStressTest } from "../../api";
 import { formatMoney } from "../../format";
@@ -29,7 +30,7 @@ export default function WhatIfCard() {
       const res = await runStressTest(id);
       setCache((c) => ({ ...c, [id]: res }));
     } catch (e) {
-      setError(e.message || "Could not run the scenario.");
+      setError(e.message || t("Could not run the scenario."));
     } finally {
       setLoading(false);
     }
@@ -45,11 +46,11 @@ export default function WhatIfCard() {
             key={id}
             onClick={() => pick(id)}
             aria-pressed={active === id}
-            className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-left text-[13px] font-medium transition-colors ${
+            className={`flex items-center gap-2 rounded-lg border px-3 py-2.5 text-start text-[13px] font-medium transition-colors ${
               active === id ? "border-down/60 bg-down/10 text-white" : "border-line bg-surface-2 text-slate-300 hover:border-line-strong hover:text-white"
             }`}
           >
-            <Icon name={icon} className={`h-4 w-4 shrink-0 ${active === id ? "text-red-300" : "text-slate-500"}`} /> {name}
+            <Icon name={icon} className={`h-4 w-4 shrink-0 ${active === id ? "text-red-300" : "text-slate-500"}`} /> {t(name)}
           </button>
         ))}
       </div>
@@ -59,40 +60,40 @@ export default function WhatIfCard() {
         {error && <p className="text-sm text-down">{error}</p>}
         {!r && !error && (
           <p className="pt-28 text-center text-sm text-slate-500">
-            {loading ? "Running the scenario…" : "Pick a scenario to see its impact on your portfolio."}
+            {loading ? t("Running the scenario…") : t("Pick a scenario to see its impact on your portfolio.")}
           </p>
         )}
         {r && (
           <>
             <p className="text-xs text-slate-400">
-              {r.scenario.description} · {r.portfolio_source}
+              {t(r.scenario.description)} · {t(r.portfolio_source).replace("Your saved portfolio", t("Your saved portfolio"))}
             </p>
             <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-[1fr_1fr_1.2fr_1fr]">
-              <Stat label="Before" value={formatMoney(r.before_usd)} />
-              <Stat label="After" value={formatMoney(r.after_usd)} />
-              <Stat label="Change" value={pct(r.delta_pct)} sub={money(r.delta_usd)} tone={r.delta_usd < 0 ? "down" : "up"} />
-              <Stat label="Est. max drawdown" value={`−${r.est_max_drawdown_pct.toFixed(1)}%`} />
+              <Stat label={t("Before")} value={formatMoney(r.before_usd)} />
+              <Stat label={t("After")} value={formatMoney(r.after_usd)} />
+              <Stat label={t("Change")} value={pct(r.delta_pct)} sub={money(r.delta_usd)} tone={r.delta_usd < 0 ? "down" : "up"} />
+              <Stat label={t("Est. max drawdown")} value={`−${r.est_max_drawdown_pct.toFixed(1)}%`} />
             </div>
 
             <ul className="mt-4 divide-y divide-line font-mono text-xs">
               {r.lines.map((l) => (
                 <li key={l.symbol} className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-3 py-2">
                   <span className="font-semibold text-white">{l.symbol}</span>
-                  <span className="relative h-2 overflow-hidden rounded-sm bg-white/5" aria-hidden="true">
+                  <span dir="ltr" className="relative h-2 overflow-hidden rounded-sm bg-white/5" aria-hidden="true">
                     <span className="absolute inset-y-0 left-0 bg-down/35" style={{ width: `${(l.before_usd / max) * 100}%` }} />
                     <span className="absolute inset-y-0 left-0 bg-slate-300" style={{ width: `${(l.after_usd / max) * 100}%`, transition: "width .5s ease-out" }} />
                   </span>
-                  <span className="text-right">
+                  <span className="text-end">
                     <span className={l.shock_pct < 0 ? "text-red-300" : "text-slate-400"}>
-                      {l.shock_pct === 0 ? "holds $1" : `${pct(l.shock_pct)} · ${money(l.delta_usd)}`}
+                      {l.shock_pct === 0 ? t("holds $1") : `${pct(l.shock_pct)} · ${money(l.delta_usd)}`}
                     </span>
-                    {r.worst_hit?.symbol === l.symbol && <span className="block text-[10px] text-slate-500">worst hit</span>}
+                    {r.worst_hit?.symbol === l.symbol && <span className="block text-[10px] text-slate-500">{t("worst hit")}</span>}
                   </span>
                 </li>
               ))}
             </ul>
             <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-              {r.assumptions} Light bar: what is left. Red bar: what was lost. {r.disclaimer}
+              {t(r.assumptions)} {t("Light bar: what is left. Red bar: what was lost.")} {t(r.disclaimer)}
             </p>
           </>
         )}

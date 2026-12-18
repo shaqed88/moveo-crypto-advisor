@@ -2,17 +2,18 @@ import { useEffect, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getCoinChart } from "../../api";
 import { changeClass, formatPct, formatUsd } from "../../format";
+import { locale, t } from "../../i18n.jsx";
 
 const RANGES = [7, 30, 90];
 
 const axisPrice = (v) =>
   v >= 1000 ? `$${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : v >= 1 ? `$${v.toFixed(v >= 100 ? 0 : 2)}` : `$${v.toPrecision(2)}`;
 
-function fmtTime(t, days) {
-  const d = new Date(t);
+function fmtTime(ts, days) {
+  const d = new Date(ts);
   return days <= 7
-    ? d.toLocaleDateString("en-US", { weekday: "short", hour: "2-digit" })
-    : d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    ? d.toLocaleDateString(locale(), { weekday: "short", hour: "2-digit" })
+    : d.toLocaleDateString(locale(), { month: "short", day: "numeric" });
 }
 
 function TipBox({ active, payload, days }) {
@@ -20,7 +21,7 @@ function TipBox({ active, payload, days }) {
   if (!p) return null;
   return (
     <div className="rounded-lg border border-line-strong bg-obsidian/95 px-3 py-2 text-xs shadow-xl">
-      <div className="text-slate-500">{new Date(p.t).toLocaleString("en-US", days <= 30 ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" })}</div>
+      <div className="text-slate-500">{new Date(p.t).toLocaleString(locale(), days <= 30 ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "medium" })}</div>
       <div className="num mt-0.5 font-semibold text-white">{formatUsd(p.price)}</div>
     </div>
   );
@@ -124,23 +125,24 @@ export default function PriceChart({ coin, onAsk }) {
       </div>
 
       <div className="mt-3 grid grid-cols-4 gap-2 border-t border-line pt-3">
-        <Stat label={`${days}D change`} value={formatPct(data?.change_pct)} className={changeClass(data?.change_pct)} />
-        <Stat label={`${days}D high`} value={formatUsd(data?.high_usd)} />
-        <Stat label={`${days}D low`} value={formatUsd(data?.low_usd)} />
-        <Stat label="Max drawdown" value={data ? `${data.max_drawdown_pct.toFixed(1)}%` : "—"} className="text-down" />
+        <Stat label={t("{n}D change", { n: days })} value={formatPct(data?.change_pct)} className={changeClass(data?.change_pct)} />
+        <Stat label={t("{n}D high", { n: days })} value={formatUsd(data?.high_usd)} />
+        <Stat label={t("{n}D low", { n: days })} value={formatUsd(data?.low_usd)} />
+        <Stat label={t("Max drawdown")} value={data ? `${data.max_drawdown_pct.toFixed(1)}%` : "—"} className="text-down" />
       </div>
       {onAsk && data && (
         <button
           onClick={() =>
             onAsk(
-              `${coin.name} (${coin.symbol}) moved ${formatPct(data.change_pct)} over the last ${days} days ` +
-                `(high ${formatUsd(data.high_usd)}, low ${formatUsd(data.low_usd)}, max drawdown ${data.max_drawdown_pct}%). ` +
-                `What's behind this move, and what are the key risks now?`,
+              t("{name} ({symbol}) moved {pct} over the last {days} days (high {high}, low {low}, max drawdown {dd}%). What's behind this move, and what are the key risks now?", {
+                name: coin.name, symbol: coin.symbol, pct: formatPct(data.change_pct), days,
+                high: formatUsd(data.high_usd), low: formatUsd(data.low_usd), dd: data.max_drawdown_pct,
+              }),
             )
           }
           className="mt-3 self-start text-[11px] font-medium text-accent hover:underline"
         >
-          ✦ Ask AI about this {days}-day move
+          ✦ {t("Ask AI about this {n}-day move", { n: days })}
         </button>
       )}
     </div>

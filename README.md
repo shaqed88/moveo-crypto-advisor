@@ -221,6 +221,12 @@ a coin" while the policy *wants* a risk-aware alternative (a BTC/ETH core). The 
 passed in `<app_context>`. The model follows the hint for both the answer and the chips. The UI uses
 `dir="auto"`, so Hebrew renders right-to-left.
 
+**Interface language (EN / עב toggle, top right).** `src/i18n.jsx` is a small dictionary with no library: the English
+text is the key, `src/i18n.he.js` holds the Hebrew, and a missing entry simply shows the English. The choice is saved in
+`localStorage` and sets `<html dir="rtl" lang="he">`, so the whole layout mirrors. Layout classes are logical
+(`ms-`/`me-`/`start-`/`text-start`), so one set of classes works in both directions. In Hebrew mode the starter cards and
+"Ask AI" buttons send Hebrew prompts, so the AI answers in Hebrew too.
+
 ### Four December upgrades
 
 | Feature | Where | How it stays cheap and honest |
@@ -293,7 +299,7 @@ safer thing to show.
 | `ProfileSetup.jsx` | Onboarding in 2 steps: **the dashboard quiz** (required) and the advisor risk profile (optional, skippable); saved with `PUT /api/profile` |
 | `dashboard/DashboardView.jsx` | The default tab: greeting, social sentiment, refresh, and the 4 cards in a 2×2 grid (chosen content types first, tagged "For you"). Optimistic voting |
 | `dashboard/VoteButtons.jsx` · `MemeCard.jsx` | 👍/👎 (click again to remove) · meme with captions drawn over the template, text-only fallback if the image fails |
-| `Navbar.jsx` | Tabs (AI Advisor is the highlighted center tab), System button, profile pill, New Chat |
+| `Navbar.jsx` · `LangToggle.jsx` | Tabs (AI Advisor is the highlighted center tab), EN / עב language toggle, System button, a short **My Profile** button (the full profile is in its hover hint and in the drawer), New Chat |
 | `ProfileDrawer.jsx` | Edit dashboard interests, profile and Beginner/Analyst mode (saved to the account), sign out |
 | `ChatView.jsx` + `ChatHistory.jsx` | Collapsible history drawer (grouped Today / Yesterday / …, switch, delete) and a centered chat. An empty chat shows a **welcome card**: a personal greeting plus 4 starter cards. "Analyze a Specific Coin" pre-fills the input so the user types the coin |
 | `MessageBubble.jsx` | Step pills, allocation card, markdown, sources, and **follow-up chips** on the latest answer |

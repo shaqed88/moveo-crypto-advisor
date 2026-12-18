@@ -1,3 +1,4 @@
+import { t } from "../i18n.jsx";
 import { useEffect, useState } from "react";
 import { getMarket, getNews } from "../api";
 import CommitteeModal from "./CommitteeModal";
@@ -28,7 +29,7 @@ const FG_BANDS = [
 ];
 const bandOf = (v) => FG_BANDS.find((b) => v <= b.max);
 
-function AskButton({ onClick, label = "Ask AI" }) {
+function AskButton({ onClick, label = t("Ask AI") }) {
   return (
     <button
       onClick={onClick}
@@ -41,7 +42,7 @@ function AskButton({ onClick, label = "Ask AI" }) {
 
 /** Semicircle gauge, 0 (left) to 100 (right). */
 function FearGreedGauge({ fg, onAsk }) {
-  if (!fg) return <div className="card grid min-h-[220px] place-items-center p-5 text-sm text-slate-500">Fear &amp; Greed unavailable</div>;
+  if (!fg) return <div className="card grid min-h-[220px] place-items-center p-5 text-sm text-slate-500">{t("Fear & Greed unavailable")}</div>;
   const band = bandOf(fg.value);
   const angle = Math.PI * (1 - fg.value / 100); // radians, from the left
   const nx = 100 + 72 * Math.cos(angle);
@@ -50,12 +51,12 @@ function FearGreedGauge({ fg, onAsk }) {
     <div className="card flex flex-col p-5">
       <div className="flex items-start justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-white">Fear &amp; Greed Index</h2>
-          <p className="text-[11px] text-slate-500">Market mood, 0 to 100 · alternative.me</p>
+          <h2 className="text-sm font-semibold text-white">{t("Fear & Greed Index")}</h2>
+          <p className="text-[11px] text-slate-500">{t("Market mood, 0 to 100")} · alternative.me</p>
         </div>
-        <AskButton onClick={() => onAsk(`The Fear & Greed Index is ${fg.value} (${fg.classification}). What does that mean for me, and how should I react?`)} />
+        <AskButton onClick={() => onAsk(t("The Fear & Greed Index is {value} ({mood}). What does that mean for me, and how should I react?", { value: fg.value, mood: t(fg.classification) }))} />
       </div>
-      <svg viewBox="0 0 200 115" className="mx-auto mt-3 w-full max-w-[260px]" aria-label={`Fear and Greed ${fg.value}`}>
+      <svg viewBox="0 0 200 115" className="mx-auto mt-3 w-full max-w-[260px]" aria-label={`${t("Fear & Greed Index")} ${fg.value}`}>
         <defs>
           <linearGradient id="fg" x1="0" x2="1">
             <stop offset="0%" stopColor="#EF4444" />
@@ -71,9 +72,9 @@ function FearGreedGauge({ fg, onAsk }) {
       </svg>
       <div className="-mt-1 text-center">
         <div className="num text-4xl font-semibold text-white">{fg.value}</div>
-        <div className="text-sm font-medium" style={{ color: band.color }}>{fg.classification}</div>
+        <div className="text-sm font-medium" style={{ color: band.color }}>{t(fg.classification)}</div>
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-slate-400">{band.text} It measures emotion, not value, and it does not predict prices.</p>
+      <p className="mt-3 text-xs leading-relaxed text-slate-400">{t(band.text)} {t("It measures emotion, not value, and it does not predict prices.")}</p>
     </div>
   );
 }
@@ -112,19 +113,19 @@ function CoinTile({ coin, onAsk, onChart, onCommittee, selected }) {
       <div className="num">
         <div className="font-mono text-lg font-semibold text-white">{formatUsd(coin.price_usd)}</div>
         <div className="flex items-center justify-between text-[11px]">
-          <span className={`font-mono ${changeClass(coin.change_24h_pct)}`}>{formatPct(coin.change_24h_pct)} 24h</span>
-          <span className="text-slate-500">MCap {formatCompactUsd(coin.market_cap_usd)}</span>
+          <span className={`font-mono ${changeClass(coin.change_24h_pct)}`}>{formatPct(coin.change_24h_pct)} {t("24h")}</span>
+          <span className="text-slate-500">{t("MCap")} {formatCompactUsd(coin.market_cap_usd)}</span>
         </div>
       </div>
       <div className="flex items-center justify-between">
-        <AskButton onClick={() => onAsk(`Give me a quick analysis of ${coin.name} (${coin.symbol}): price action, what's driving it, and the key risks.`)} />
+        <AskButton onClick={() => onAsk(t("Give me a quick analysis of {name} ({symbol}): price action, what's driving it, and the key risks.", { name: coin.name, symbol: coin.symbol }))} />
         <span className="flex items-center gap-2.5">
-          <button onClick={() => onCommittee(coin.symbol)} title="Bull vs Bear vs Quant committee"
+          <button onClick={() => onCommittee(coin.symbol)} title={t("Investment committee: an optimist, a skeptic and a risk calculator look at one coin")}
             className="text-[11px] font-medium text-indigo-300 hover:text-white">
-            ⚖ Committee
+            ⚖ {t("Committee")}
           </button>
           <button onClick={() => onChart(coin.id)} className="text-[11px] text-slate-500 hover:text-white">
-            Chart ↗
+            {t("Chart")} ↗
           </button>
         </span>
       </div>
@@ -140,16 +141,16 @@ function NewsCard({ a, onAsk }) {
         <span>·</span>
         <span>{timeAgo(a.published_at)}</span>
         {a.sentiment && (
-          <Tag tone={SENTIMENT_TONE[a.sentiment]} dot className="ml-auto">{a.sentiment}</Tag>
+          <Tag tone={SENTIMENT_TONE[a.sentiment]} dot className="ms-auto">{t(a.sentiment)}</Tag>
         )}
       </div>
-      <a href={a.url} target="_blank" rel="noreferrer" className="mt-2 text-sm leading-snug font-semibold text-white hover:text-accent">
+      <a href={a.url} target="_blank" rel="noreferrer" dir="auto" className="mt-2 text-sm leading-snug font-semibold text-white hover:text-accent">
         {a.title}
       </a>
-      <p className="mt-1.5 line-clamp-3 flex-1 text-xs leading-relaxed text-slate-400">{a.summary}</p>
+      <p dir="auto" className="mt-1.5 line-clamp-3 flex-1 text-xs leading-relaxed text-slate-400">{a.summary}</p>
       <div className="mt-3 flex items-center justify-between">
-        <AskButton onClick={() => onAsk(`Explain this news and what it could mean for the market: "${a.title}" (${a.source}).`)} />
-        <a href={a.url} target="_blank" rel="noreferrer" className="text-[11px] text-slate-500 hover:text-slate-300">Read ↗</a>
+        <AskButton onClick={() => onAsk(t("Explain this news and what it could mean for the market: \"{title}\" ({source}).", { title: a.title, source: a.source }))} />
+        <a href={a.url} target="_blank" rel="noreferrer" className="text-[11px] text-slate-500 hover:text-slate-300">{t("Read")} ↗</a>
       </div>
     </article>
   );
@@ -213,8 +214,8 @@ export default function MarketNewsView({ fearGreed, onAsk }) {
         <section>
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h1 className="text-xl font-semibold text-white">Market overview</h1>
-              <p className="text-xs text-slate-500">Top coins by market cap · live from CoinGecko · refreshes every minute</p>
+              <h1 className="text-xl font-semibold text-white">{t("Market overview")}</h1>
+              <p className="text-xs text-slate-500">{t("Top coins by market cap · live from CoinGecko · refreshes every minute")}</p>
             </div>
             <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-400 select-none">
               <button
@@ -226,17 +227,17 @@ export default function MarketNewsView({ fearGreed, onAsk }) {
               >
                 <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${hideStable ? "left-[18px]" : "left-0.5"}`} />
               </button>
-              Hide stablecoins
+              {t("Hide stablecoins")}
             </label>
           </div>
           <div id="market-map" className="mb-4 grid scroll-mt-4 gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
             <div className="card p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-sm font-semibold text-white">Market heatmap</h2>
-                  <p className="text-[11px] text-slate-500">Tile size = market cap · color = 24h change · click a tile to chart it</p>
+                  <h2 className="text-sm font-semibold text-white">{t("Market heatmap")}</h2>
+                  <p className="text-[11px] text-slate-500">{t("Tile size = market cap · color = 24h change · click a tile to chart it")}</p>
                 </div>
-                <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
+                <div dir="ltr" className="flex items-center gap-1.5 text-[10px] text-slate-500">
                   <span>-6%</span>
                   <span className="h-2 w-24 rounded-full" style={{ background: "linear-gradient(90deg, rgb(220 38 38), rgb(30 41 59), rgb(16 185 129))" }} />
                   <span>+6%</span>
@@ -264,8 +265,8 @@ export default function MarketNewsView({ fearGreed, onAsk }) {
         <section>
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h2 className="text-xl font-semibold text-white">Latest crypto news</h2>
-              <p className="text-xs text-slate-500">5 sources merged and deduplicated · sentiment is a keyword score, a hint not a signal</p>
+              <h2 className="text-xl font-semibold text-white">{t("Latest crypto news")}</h2>
+              <p className="text-xs text-slate-500">{t("5 sources merged and deduplicated · sentiment is a keyword score, a hint not a signal")}</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {NEWS_FILTERS.map((f) => (
@@ -276,22 +277,22 @@ export default function MarketNewsView({ fearGreed, onAsk }) {
                     filter === f ? "bg-white/10 text-white" : "text-slate-500 hover:text-slate-300"
                   }`}
                 >
-                  {f === "ALL" ? "All" : f === "DEFI" ? "DeFi" : f === "REGULATION" ? "Regulation" : f}
+                  {f === "ALL" ? t("All") : f === "DEFI" ? "DeFi" : f === "REGULATION" ? t("Regulation") : f}
                 </button>
               ))}
             </div>
           </div>
           <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="News source">
-              <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600">Source</span>
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("News source")}>
+              <span className="me-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600">{t("Source")}</span>
               {NEWS_SOURCES.map((s) => (
-                <Pill key={s} active={source === s} onClick={() => setSource(s)}>{s === "ALL" ? "All" : s}</Pill>
+                <Pill key={s} active={source === s} onClick={() => setSource(s)}>{s === "ALL" ? t("All") : s}</Pill>
               ))}
             </div>
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Sentiment">
-              <span className="mr-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600">Sentiment</span>
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("Sentiment")}>
+              <span className="me-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600">{t("Sentiment")}</span>
               {SENTIMENTS.map((s) => (
-                <Pill key={s.id} active={sentiment === s.id} activeClass={s.on} onClick={() => setSentiment(s.id)}>{s.label}</Pill>
+                <Pill key={s.id} active={sentiment === s.id} activeClass={s.on} onClick={() => setSentiment(s.id)}>{t(s.label)}</Pill>
               ))}
             </div>
           </div>
@@ -301,7 +302,7 @@ export default function MarketNewsView({ fearGreed, onAsk }) {
               ? news.map((a) => <NewsCard key={a.url} a={a} onAsk={onAsk} />)
               : Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-[170px]" />)}
             {news && news.length === 0 && !errors.news && (
-              <p className="col-span-full text-sm text-slate-500">No recent articles match these filters.</p>
+              <p className="col-span-full text-sm text-slate-500">{t("No recent articles match these filters.")}</p>
             )}
           </div>
         </section>

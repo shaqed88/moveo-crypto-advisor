@@ -1,3 +1,4 @@
+import { t } from "../../i18n.jsx";
 import Icon from "../Icon";
 
 /**
@@ -17,8 +18,8 @@ export default function VoteButtons({ value = 0, onVote, size = "md", label }) {
         type="button"
         onClick={() => onVote(active ? 0 : v)}
         aria-pressed={active}
-        title={active ? `${title} (click again to undo)` : title}
-        aria-label={`${title}${label ? `: ${label}` : ""}`}
+        title={active ? `${t(title)} ${t("(click again to undo)")}` : t(title)}
+        aria-label={`${t(title)}${label ? `: ${label}` : ""}`}
         className={`grid ${box} place-items-center rounded-lg border transition active:scale-95 ${
           active ? activeCls : `border-line text-slate-400 ${hoverCls}`
         }`}
@@ -30,8 +31,8 @@ export default function VoteButtons({ value = 0, onVote, size = "md", label }) {
   return (
     <div className="flex shrink-0 items-center gap-1.5">
       {!compact && (
-        <span className={`mr-1 text-xs ${value ? "text-accent" : "text-slate-400"}`} aria-live="polite">
-          {value ? "Saved" : "Helpful?"}
+        <span className={`me-1 text-xs ${value ? "text-accent" : "text-slate-400"}`} aria-live="polite">
+          {value ? t("Saved") : t("Helpful?")}
         </span>
       )}
       {btn(1, "thumbUp", "border-up/60 bg-up/20 text-up", "hover:border-up/50 hover:text-up", "Helpful")}

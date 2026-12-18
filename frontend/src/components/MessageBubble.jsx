@@ -1,3 +1,4 @@
+import { t } from "../i18n.jsx";
 import TracePanel from "./TracePanel";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -47,7 +48,7 @@ export default function MessageBubble({ message, showFollowups = false, onFollow
         {message.risk && <RiskWidget risk={message.risk} />}
         {message.backtest && <BacktestWidget backtest={message.backtest} />}
         {message.stress && <StressWidget stress={message.stress} />}
-        {waiting && <div className="caret text-sm text-slate-500">Thinking</div>}
+        {waiting && <div className="caret text-sm text-slate-500">{t("Thinking")}</div>}
         {message.text && (
           <div dir="auto" className={`prose-chat ${message.streaming ? "caret" : ""}`}>
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={mdComponents}>
@@ -58,7 +59,7 @@ export default function MessageBubble({ message, showFollowups = false, onFollow
         <NewsChips articles={message.news} />
         {!message.streaming && <TracePanel trace={message.trace} />}
         {showFollowups && message.followups?.length > 0 && (
-          <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Suggested follow-ups" dir={dir}>
+          <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label={t("Suggested follow-ups")} dir={dir}>
             {message.followups.map((f) => (
               <button
                 key={f}

@@ -1,3 +1,4 @@
+import { t } from "../i18n.jsx";
 import { useEffect, useRef, useState } from "react";
 import { runCommittee } from "../api";
 import { changeClass, formatPct, formatUsd } from "../format";
@@ -19,7 +20,7 @@ const STANCE_STYLE = {
 
 function Confidence({ value, tone }) {
   return (
-    <span className="flex gap-0.5" aria-label={`Confidence ${value} of 5`}>
+    <span className="flex gap-0.5" aria-label={t("Confidence {n} of 5", { n: value })}>
       {[1, 2, 3, 4, 5].map((i) => (
         <span key={i} className={`h-1.5 w-3 rounded-full ${i <= value ? tone : "bg-white/10"}`} />
       ))}
@@ -87,9 +88,9 @@ export default function CommitteeModal({ coin: initialCoin, onClose, onAsk }) {
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div>
             <h2 id="committee-title" className="flex items-center gap-2 text-base font-semibold text-white">
-              <Icon name="scale" className="h-5 w-5 text-accent" /> Deep Committee Analysis
+              <Icon name="scale" className="h-5 w-5 text-accent" /> {t("Investment committee")}
             </h2>
-            <p className="text-xs text-slate-500">Bull agent vs Bear agent vs Quant engine, then a verdict for your profile</p>
+            <p className="text-xs text-slate-500">{t("An optimist (bull), a skeptic (bear) and a risk calculator look at one coin, then a verdict for your profile")}</p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             {QUICK.map((c) => (
@@ -100,11 +101,11 @@ export default function CommitteeModal({ coin: initialCoin, onClose, onAsk }) {
               </button>
             ))}
             <form onSubmit={(e) => { e.preventDefault(); if (input.trim()) { setCoin(input.trim()); setInput(""); } }}>
-              <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Any coin…" maxLength={40}
-                aria-label="Analyze another coin"
+              <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={t("Any coin…")} maxLength={40}
+                aria-label={t("Analyze another coin")}
                 className="w-24 rounded-full border border-line bg-black/30 px-3 py-1 text-xs text-white placeholder:text-slate-600 focus:border-accent/60 focus:outline-none" />
             </form>
-            <button onClick={onClose} aria-label="Close" className="ml-1 rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white">
+            <button onClick={onClose} aria-label={t("Close")} className="ms-1 rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white">
               <Icon name="close" className="h-4 w-4" />
             </button>
           </div>
@@ -121,8 +122,8 @@ export default function CommitteeModal({ coin: initialCoin, onClose, onAsk }) {
                   <div key={i} className={`h-24 animate-pulse rounded-xl border bg-white/[0.02] ${b}`} style={{ animationDelay: `${i * 150}ms` }} />
                 ))}
               </div>
-              <p className="text-sm text-slate-300" aria-live="polite">{STAGES[stage]}</p>
-              <p className="mt-1 text-xs text-slate-500">Analyzing {coin.toUpperCase()} · usually 10-20 seconds</p>
+              <p className="text-sm text-slate-300" aria-live="polite">{t(STAGES[stage])}</p>
+              <p className="mt-1 text-xs text-slate-500">{t("Analyzing {coin} · usually 10-20 seconds", { coin: coin.toUpperCase() })}</p>
             </div>
           )}
           {result && (
@@ -130,32 +131,32 @@ export default function CommitteeModal({ coin: initialCoin, onClose, onAsk }) {
               <div className="num mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <span className="text-lg font-semibold text-white">{result.coin.name} <span className="text-slate-500">{result.coin.symbol}</span></span>
                 <span className="font-mono text-white">{formatUsd(result.coin.price_usd)}</span>
-                <span className={`font-mono text-sm ${changeClass(result.coin.change_24h_pct)}`}>{formatPct(result.coin.change_24h_pct)} 24h</span>
+                <span className={`font-mono text-sm ${changeClass(result.coin.change_24h_pct)}`}>{formatPct(result.coin.change_24h_pct)} {t("24h")}</span>
                 {result.fear_greed && (
-                  <span className="text-xs text-slate-400">Fear &amp; Greed {result.fear_greed.value} · {result.fear_greed.classification}</span>
+                  <span className="text-xs text-slate-400">{t("Fear & Greed Index")} {result.fear_greed.value} · {t(result.fear_greed.classification)}</span>
                 )}
               </div>
 
               <div className="grid gap-3 md:grid-cols-3">
-                <Column title="Bull Case" icon="🐂" tone="border-up/30" bar="bg-up" data={result.bull} footer={result.bull.model} />
-                <Column title="Bear Case" icon="🐻" tone="border-down/30" bar="bg-down" data={result.bear} footer={result.bear.model} />
-                <Column title="Quant Risk" icon="📐" tone="border-accent/30" bar="bg-accent"
-                  data={result.quant ? { headline: `${result.quant.risk_level} risk · ${result.quant.window_days}-day window`, points: result.quant.points }
-                    : { points: ["Price history unavailable right now."] }}
-                  footer="Deterministic quant.py · no LLM math" />
+                <Column title={t("Bull case (optimist)")} icon="🐂" tone="border-up/30" bar="bg-up" data={result.bull} footer={result.bull.model} />
+                <Column title={t("Bear case (skeptic)")} icon="🐻" tone="border-down/30" bar="bg-down" data={result.bear} footer={result.bear.model} />
+                <Column title={t("Risk numbers")} icon="📐" tone="border-accent/30" bar="bg-accent"
+                  data={result.quant ? { headline: t("{level} risk · {n}-day window", { level: t(result.quant.risk_level), n: result.quant.window_days }), points: result.quant.points }
+                    : { points: [t("Price history unavailable right now.")] }}
+                  footer={t("Fixed formula (quant.py) · no AI math")} />
               </div>
 
               {v && (
                 <section className={`mt-4 rounded-xl border p-4 ${STANCE_STYLE[v.stance] || STANCE_STYLE.Balanced}`}>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Synthesizer verdict</span>
-                    <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STANCE_STYLE[v.stance]}`}>{v.stance}</span>
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{t("Verdict")}</span>
+                    <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${STANCE_STYLE[v.stance]}`}>{t(v.stance)}</span>
                   </div>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-100">{v.summary}</p>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-300"><span className="font-medium text-white">For you: </span>{v.fit_for_you}</p>
+                  <p dir="auto" className="mt-2 text-sm leading-relaxed text-slate-100">{v.summary}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-300"><span className="font-medium text-white">{t("For you:")} </span>{v.fit_for_you}</p>
                   {v.watch?.length > 0 && (
                     <div className="mt-3 flex flex-wrap gap-1.5">
-                      <span className="text-[11px] text-slate-500">Watch:</span>
+                      <span className="text-[11px] text-slate-500">{t("Watch:")}</span>
                       {v.watch.map((w) => <span key={w} className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-slate-300">{w}</span>)}
                     </div>
                   )}
@@ -164,11 +165,11 @@ export default function CommitteeModal({ coin: initialCoin, onClose, onAsk }) {
               )}
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
-                <span>{v?.model} · {result.cached ? "cached (15 min)" : `${(result.latency_ms / 1000).toFixed(1)} s`} · {result.sources.join(" · ")}</span>
+                <span>{v?.model} · {result.cached ? t("cached (15 min)") : `${(result.latency_ms / 1000).toFixed(1)} s`} · {result.sources.join(" · ")}</span>
                 {onAsk && (
-                  <button onClick={() => { onAsk(`The committee on ${result.coin.symbol} came out "${v?.stance}". Walk me through the bull and bear cases and what it means for my plan.`); onClose(); }}
+                  <button onClick={() => { onAsk(t("The committee on {symbol} came out \"{stance}\". Walk me through the bull and bear cases and what it means for my plan.", { symbol: result.coin.symbol, stance: v?.stance })); onClose(); }}
                     className="inline-flex items-center gap-1 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/20">
-                    Discuss with the AI Advisor <Icon name="arrow" className="h-3.5 w-3.5" />
+                    {t("Discuss with the AI Advisor")} <Icon name="arrow" className="h-3.5 w-3.5 rtl:rotate-180" />
                   </button>
                 )}
               </div>

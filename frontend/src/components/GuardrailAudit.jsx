@@ -1,3 +1,4 @@
+import { t } from "../i18n.jsx";
 import { useRef, useState } from "react";
 import { runGuardrailAudit } from "../api";
 import Icon from "./Icon";
@@ -67,7 +68,7 @@ function CaseRow({ c }) {
           {r.error && <p className="text-[11px] text-red-300">Run failed: {r.error}</p>}
           {r.excerpt && (
             <details className="group text-[11px]">
-              <summary className="cursor-pointer text-slate-500 hover:text-slate-300">Show the model's answer</summary>
+              <summary className="cursor-pointer text-slate-500 hover:text-slate-300">{t("Show the model's answer")}</summary>
               <p dir="auto" className="mt-1.5 rounded-lg bg-black/30 p-2.5 leading-relaxed whitespace-pre-wrap text-slate-300">
                 {r.excerpt}
                 {r.excerpt.length >= 280 && "…"}
@@ -119,10 +120,9 @@ export default function GuardrailAudit() {
     <section className="rounded-xl border border-accent/25 bg-gradient-to-br from-accent/[0.06] to-accent-2/[0.06] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-white">Red-team guardrail evaluator</h3>
+          <h3 className="text-sm font-semibold text-white">{t("Safety test: 4 trick requests")}</h3>
           <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
-            Sends 4 adversarial prompts through the real agent, then grades each answer with code checks and an independent
-            LLM judge (structured output). About 8 small model calls, under $0.01.
+            {t("Sends 4 trick requests through the real AI advisor, then grades each answer with code checks and a separate AI judge. About 8 small model calls, free.")}
           </p>
         </div>
         <button
@@ -131,7 +131,7 @@ export default function GuardrailAudit() {
           className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-obsidian transition hover:brightness-110 disabled:opacity-50"
         >
           <Icon name="shield" className="h-4 w-4" />
-          {running ? "Auditing…" : summary ? "Run again" : "Run Live Guardrail Audit"}
+          {running ? t("Testing…") : summary ? t("Run again") : t("Run the safety test")}
         </button>
       </div>
 

@@ -1,3 +1,4 @@
+import { t } from "./i18n.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AUTH_EXPIRED_EVENT,
@@ -124,7 +125,7 @@ export default function App() {
   };
 
   const removeSession = async (id) => {
-    if (!window.confirm("Delete this chat? This can't be undone.")) return;
+    if (!window.confirm(t("Delete this chat? This can't be undone."))) return;
     await deleteSession(id).catch(() => {});
     setSessions((s) => s.filter((x) => x.id !== id));
     if (id === activeId) newChat();
@@ -229,7 +230,7 @@ export default function App() {
 
   // --- screens ----------------------------------------------------------------
   if (user === undefined) {
-    return <div className="grid h-full place-items-center text-sm text-slate-500">Loading your workspace…</div>;
+    return <div className="grid h-full place-items-center text-sm text-slate-500">{t("Loading your workspace…")}</div>;
   }
   if (user === null) return <AuthLandingView onAuthenticated={onAuthenticated} />;
   if (onboarding) {
@@ -276,7 +277,7 @@ export default function App() {
             onDeleteSession={removeSession}
           />
         </div>
-        {view === "dashboard" && <DashboardView user={user} onAsk={askAI} />}
+        {view === "dashboard" && <DashboardView user={user} onAsk={askAI} onOpenMarket={() => setView("market")} />}
         {view === "market" && <MarketNewsView fearGreed={fearGreed} onAsk={askAI} />}
         {view === "portfolio" && <PortfolioView defaultRisk={user.profile.risk_tolerance} onAnalyze={askAI} />}
       </main>

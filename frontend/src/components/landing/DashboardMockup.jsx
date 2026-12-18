@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import Icon from "../Icon";
+import { ltr, t } from "../../i18n.jsx";
 import { formatMoney } from "../../format";
 
 /*
@@ -69,9 +69,9 @@ function Chart({ range, balance, hover, setHover }) {
   };
   return (
     <div>
-      <div className="relative h-[130px] touch-pan-y sm:h-[170px]" onPointerMove={move} onPointerLeave={() => setHover(null)}>
+      <div dir="ltr" className="relative h-[130px] touch-pan-y sm:h-[170px]" onPointerMove={move} onPointerLeave={() => setHover(null)}>
         <svg key={range} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="chart-draw h-full w-full overflow-visible" role="img"
-          aria-label={`Sample portfolio value over ${range}`}>
+          aria-label={t("Sample portfolio value over {range}", { range })}>
           {[0.25, 0.5, 0.75].map((g) => (
             <line key={g} x1="0" x2={W} y1={H * g} y2={H * g} stroke="rgb(255 255 255 / 0.06)" vectorEffect="non-scaling-stroke" />
           ))}
@@ -84,18 +84,18 @@ function Chart({ range, balance, hover, setHover }) {
           style={{ left: `${(x(i) / W) * 100}%`, top: `${(y(values[i]) / H) * 100}%` }} />
       </div>
       <p className="mt-2 flex justify-between font-mono text-[11px] text-slate-400">
-        <span>{ago === 0 ? "Today" : `${ago} ${unit.toLowerCase()}${ago > 1 ? "s" : ""} ago`}</span>
+        <span>{ago === 0 ? t("Today") : t(ago > 1 ? `{n} ${unit.toLowerCase()}s ago` : `1 ${unit.toLowerCase()} ago`, { n: ago })}</span>
         <span className="text-slate-200">{formatMoney(values[i])}</span>
       </p>
     </div>
   );
 }
 
-function Overview({ active }) {
+function Overview() {
   const [range, setRange] = useState("1M");
   const [focus, setFocus] = useState(null);
   const [hover, setHover] = useState(null);
-  const balance = useDrift(active && hover == null); // holds still while someone reads a point
+  const balance = useDrift(hover == null); // holds still while someone reads a point
   const { values } = RANGES[range];
   const gain = balance - values[0];
   return (
@@ -103,11 +103,11 @@ function Overview({ active }) {
       <div className="p-4 sm:p-6">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs text-slate-400">Portfolio value</p>
+            <p className="text-xs text-slate-400">{t("Portfolio value")}</p>
             <p className="mt-1 text-2xl font-semibold tracking-tight text-white sm:text-[32px] sm:leading-9">{formatMoney(balance)}</p>
-            <p className="mt-1 font-mono text-xs text-up">+{formatMoney(gain)} (+{((gain / values[0]) * 100).toFixed(2)}%)</p>
+            <p className="mt-1 font-mono text-xs text-up">{ltr(`+${formatMoney(gain)} (+${((gain / values[0]) * 100).toFixed(2)}%)`)}</p>
           </div>
-          <div className="flex rounded-md border border-line p-0.5" role="group" aria-label="Chart range">
+          <div className="flex rounded-md border border-line p-0.5" role="group" aria-label={t("Chart range")}>
             {Object.keys(RANGES).map((r) => (
               <button key={r} type="button" onClick={() => setRange(r)} aria-pressed={range === r}
                 className={`rounded px-2.5 py-1 font-mono text-[11px] transition-colors ${range === r ? "bg-white/10 text-white" : "text-slate-400 hover:text-white"}`}>
@@ -118,13 +118,13 @@ function Overview({ active }) {
         </div>
         <div className="mt-5"><Chart range={range} balance={balance} hover={hover} setHover={setHover} /></div>
         <div className="mt-5 hidden border-t border-line pt-4 sm:block">
-          <p className="text-xs font-medium text-accent">Today's insight</p>
+          <p className="text-xs font-medium text-accent">{t("Today's insight")}</p>
           <p className="mt-1 text-sm leading-relaxed text-slate-300">
-            Ethereum led your portfolio today while sentiment stayed cautious. Solana slipped, so your spread across assets did its job.
+            {t("Ethereum led your portfolio today while sentiment stayed cautious. Solana slipped, so your spread across assets did its job.")}
           </p>
         </div>
       </div>
-      <div className="border-t border-line p-4 sm:p-6 lg:border-t-0 lg:border-l">
+      <div className="border-t border-line p-4 sm:p-6 lg:border-t-0 lg:border-s">
         <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
           {HOLDINGS.map((h) => (
             <span key={h.symbol} className="transition-opacity" style={{ width: `${h.pct}%`, background: h.color, opacity: focus && focus !== h.symbol ? 0.25 : 1 }} />
@@ -136,87 +136,38 @@ function Overview({ active }) {
               className={`-mx-2 flex items-center gap-3 rounded-md px-2 py-2.5 transition-colors ${focus === h.symbol ? "bg-white/[0.04]" : ""}`}>
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: h.color }} />
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-white">{h.name}</span>
+                <span className="block text-sm font-medium text-white">{t(h.name)}</span>
                 <span className="block font-mono text-[11px] text-slate-400">{h.pct}%</span>
               </span>
-              <span className="text-right font-mono">
+              <span className="text-end font-mono">
                 <span className="block text-sm text-white">{formatMoney((balance * h.pct) / 100)}</span>
                 <span className={`block text-[11px] ${h.change > 0 ? "text-up" : h.change < 0 ? "text-down" : "text-slate-400"}`}>
-                  {h.change > 0 ? "+" : ""}{h.change.toFixed(2)}%
+                  {ltr(`${h.change > 0 ? "+" : ""}${h.change.toFixed(2)}%`)}
                 </span>
               </span>
             </li>
           ))}
         </ul>
         <div className="mt-3 hidden items-center justify-between border-t border-line pt-4 sm:flex">
-          <span className="text-xs text-slate-400">Market sentiment</span>
-          <span className="font-mono text-xs text-amber-300">38 Fear</span>
+          <span className="text-xs text-slate-400">{t("Market sentiment")}</span>
+          <span className="font-mono text-xs text-amber-300">38 {t("Fear")}</span>
         </div>
       </div>
     </div>
   );
 }
-
-const Step = ({ children }) => (
-  <span className="inline-flex items-center gap-1.5 rounded border border-line bg-obsidian px-2 py-1 font-mono text-[11px] text-slate-300">
-    <Icon name="check" className="h-3 w-3 text-up" /> {children}
-  </span>
-);
-const Ask = ({ children, ...p }) => (
-  <p {...p} className="ml-auto w-fit max-w-[85%] rounded-xl rounded-ee-sm border border-line bg-surface-2 px-3.5 py-2 text-sm text-slate-100">{children}</p>
-);
-
-function Advisor() {
-  return (
-    <div className="mx-auto flex h-full max-w-2xl flex-col justify-center gap-5 p-4 sm:p-6">
-      <div className="space-y-3">
-        <Ask>Is my portfolio too risky?</Ask>
-        <div className="flex flex-wrap gap-1.5"><Step>Checked CoinGecko</Step><Step>Ran quant.py</Step></div>
-        <p className="text-sm leading-relaxed text-slate-300">
-          It fits a medium-risk plan. Bitcoin and Ethereum make up <b className="font-semibold text-white">75%</b>, and USDC softens the drops.
-          Solana is the part that moves the most.
-        </p>
-      </div>
-      <div className="space-y-3" dir="rtl" lang="he">
-        <Ask>מה זה מדד הפחד והחמדנות?</Ask>
-        <p className="text-sm leading-relaxed text-slate-300">
-          מספר בין 0 ל-100 שמראה את מצב הרוח בשוק. ציון של <b className="font-semibold text-white">38</b> אומר שרוב המשקיעים זהירים כרגע.
-        </p>
-      </div>
-    </div>
-  );
-}
-
-const TABS = [["overview", "Overview", Overview], ["advisor", "Advisor", Advisor]];
 
 export default function DashboardMockup() {
-  const [tab, setTab] = useState("overview");
   return (
     <div className="mockup-stage">
-      <div className="mockup overflow-hidden rounded-xl border border-line-strong bg-surface text-left shadow-2xl shadow-black/70">
+      <div className="mockup overflow-hidden rounded-xl border border-line-strong bg-surface text-start shadow-2xl shadow-black/70">
         <div className="flex h-11 items-center gap-4 border-b border-line bg-surface-2 px-4">
-          <span className="hidden gap-1.5 sm:flex" aria-hidden="true">
+          <span className="flex gap-1.5" aria-hidden="true">
             {[0, 1, 2].map((d) => <span key={d} className="h-2.5 w-2.5 rounded-full bg-white/15" />)}
           </span>
-          <div className="flex h-full gap-1" role="tablist" aria-label="Product preview">
-            {TABS.map(([id, label]) => (
-              <button key={id} type="button" role="tab" id={`mock-tab-${id}`} aria-controls={`mock-${id}`} aria-selected={tab === id} onClick={() => setTab(id)}
-                className={`border-b-2 px-3 text-[13px] font-medium transition-colors ${tab === id ? "border-accent text-white" : "border-transparent text-slate-400 hover:text-white"}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <span className="ml-auto text-[11px] text-slate-400">Sample data</span>
+          <span className="ms-auto text-[11px] text-slate-400">{t("Sample data")}</span>
         </div>
-        {/* Both panels share one grid cell, so the frame keeps its height when the tab changes */}
-        <div className="grid">
-          {TABS.map(([id, , Panel]) => (
-            <div key={id} id={`mock-${id}`} role="tabpanel" aria-labelledby={`mock-tab-${id}`}
-              className={`col-start-1 row-start-1 min-w-0 transition-opacity duration-200 ${tab === id ? "" : "invisible opacity-0"}`}>
-              <Panel active={tab === id} />
-            </div>
-          ))}
-        </div>
+        <Overview />
       </div>
     </div>
   );

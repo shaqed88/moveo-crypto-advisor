@@ -1,3 +1,4 @@
+import { t } from "../i18n.jsx";
 import { timeAgo } from "../format";
 
 /** Clickable source chips for the news the agent read this turn. */
@@ -5,7 +6,7 @@ export default function NewsChips({ articles }) {
   if (!articles?.length) return null;
   return (
     <div className="mt-4" dir="ltr">
-      <div className="mb-1.5 text-xs text-slate-500">Sources</div>
+      <div className="mb-1.5 text-xs text-slate-500">{t("Sources")}</div>
       <div className="flex flex-wrap gap-2">
         {articles.map((a, i) => (
           <a

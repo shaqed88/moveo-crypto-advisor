@@ -1,3 +1,4 @@
+import { t } from "../i18n.jsx";
 import { useCallback, useEffect, useState } from "react";
 import Icon from "./Icon";
 import Tag from "./Tag";
@@ -5,7 +6,7 @@ import { getPriceProbe, getPulse, startDrill429, stopDrill429 } from "../api";
 
 const DOT = { ok: "bg-up", degraded: "live-dot bg-amber-400", down: "bg-down", idle: "bg-slate-500" };
 const TEXT = { ok: "text-up", degraded: "text-amber-300", down: "text-red-300", idle: "text-slate-400" };
-const WORD = { ok: "Operational", degraded: "Degraded", down: "Down", idle: "Idle" };
+const WORD = { ok: "Operational", degraded: "Degraded", down: "Down", idle: "Idle" }; // shown through t()
 const NAME = {
   cloudflare_proxy: "Cloudflare proxy", render_api: "Render API", database: "Database",
   coingecko_cache: "CoinGecko", news_feeds: "News feeds", llm_router: "LLM router",
@@ -37,11 +38,11 @@ function Node({ c, linked = false }) {
         <span className="truncate text-[13px] font-medium text-white">{NAME[c.id] || c.label}</span>
         <span className={`flex shrink-0 items-center gap-1.5 text-[11px] ${TEXT[c.status] || TEXT.idle}`}>
           <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${DOT[c.status] || DOT.idle}`} />
-          {WORD[c.status] || c.status}
+          {t(WORD[c.status] || c.status)}
         </span>
       </div>
       <p className="mt-2 font-mono text-lg leading-6 text-white">
-        {c.latency_ms != null ? <>{c.latency_ms}<span className="ml-1 text-[11px] text-slate-500">ms</span></> : <span className="text-slate-600">no timing</span>}
+        {c.latency_ms != null ? <>{c.latency_ms}<span className="ms-1 text-[11px] text-slate-500">ms</span></> : <span className="text-slate-600">no timing</span>}
       </p>
       <p className="mt-1.5 truncate font-mono text-[11px] text-slate-400">
         {row ? <><span className="text-slate-500">{row[0]}</span> {row[1]}</> : c.detail}
@@ -108,15 +109,15 @@ export default function ArchitecturePulse() {
     <section className="overflow-hidden rounded-xl border border-line-strong">
       <header className="flex flex-wrap items-center justify-between gap-3 bg-surface-2 px-3.5 py-3">
         <div>
-          <h3 className="text-sm font-semibold text-white">Live architecture pulse</h3>
+          <h3 className="text-sm font-semibold text-white">{t("Live system check")}</h3>
           <p className={`mt-0.5 text-xs ${troubled ? "text-amber-300" : "text-slate-400"}`}>
-            {!pulse ? "Checking components" : troubled ? `${troubled} of ${nodes.length} need attention` : "No problems detected"}
+            {!pulse ? t("Checking components") : troubled ? t("{n} of {total} need attention", { n: troubled, total: nodes.length }) : t("No problems detected")}
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <button onClick={() => refresh()} className={`${BTN} border-line text-slate-300 hover:border-line-strong hover:text-white`}>Refresh</button>
-          <button onClick={() => refresh(true)} title="Runs SELECT 1: wakes Neon if it is asleep"
-            className={`${BTN} border-line text-slate-300 hover:border-line-strong hover:text-white`}>Check DB</button>
+          <button onClick={() => refresh()} className={`${BTN} border-line text-slate-300 hover:border-line-strong hover:text-white`}>{t("Refresh")}</button>
+          <button onClick={() => refresh(true)} title={t("Runs SELECT 1: wakes Neon if it is asleep")}
+            className={`${BTN} border-line text-slate-300 hover:border-line-strong hover:text-white`}>{t("Check DB")}</button>
           {sim?.active ? (
             <button onClick={() => drill(false)} disabled={busy} className={`${BTN} border-up/40 text-up hover:bg-up/10`}>Reset now</button>
           ) : (

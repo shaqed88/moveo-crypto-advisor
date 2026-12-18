@@ -1,3 +1,4 @@
+import { t } from "../i18n.jsx";
 import { useState } from "react";
 
 const MODEL_STYLE = {
@@ -32,7 +33,7 @@ export default function TracePanel({ trace, className = "" }) {
         className="inline-flex max-w-full items-center gap-2 text-[11px] text-slate-500 transition-colors hover:text-slate-200"
       >
         <span aria-hidden="true" className={`transition-transform ${open ? "rotate-90" : ""}`}>▸</span>
-        <span className="whitespace-nowrap">How I got this</span>
+        <span className="whitespace-nowrap">{t("How I got this")}</span>
         <span className="truncate text-slate-600">{ms(trace.total_latency_ms)} · {cost}</span>
       </button>
 
@@ -61,7 +62,7 @@ export default function TracePanel({ trace, className = "" }) {
                       <span className="h-1 bg-white/5">
                         <span className={`block h-full ${ok ? "bg-accent/70" : "bg-down/70"}`} style={{ width: `${Math.max((t.latency_ms / max) * 100, 2)}%` }} />
                       </span>
-                      <span className="text-right text-slate-400">{ms(t.latency_ms)}</span>
+                      <span className="text-end text-slate-400">{ms(t.latency_ms)}</span>
                     </div>
                     {t.summary && <p className="mt-1 truncate ps-3.5 text-[10px] text-slate-500" title={t.summary} dir="auto">{t.summary}</p>}
                   </li>

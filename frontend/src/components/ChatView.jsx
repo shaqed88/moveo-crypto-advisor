@@ -1,47 +1,50 @@
 import { useEffect, useRef, useState } from "react";
-import { riskLabel } from "../profile";
+import { t } from "../i18n.jsx";
+import Disclaimer from "./Disclaimer";
 import ChatHistory from "./ChatHistory";
 import CommitteeModal from "./CommitteeModal";
 import Icon from "./Icon";
 import MessageBubble from "./MessageBubble";
 
+// The prompts follow the interface language, so the AI answers in the same language
 function starterCards(profile, fearGreed) {
   const risk = profile.risk_tolerance;
   const amount = { low: "$1,000", medium: "$5,000", high: "$10,000" }[risk] || "$1,000";
+  const riskWord = { low: t("low-risk"), medium: t("medium-risk"), high: t("high-risk") }[risk];
   return [
     {
       icon: "pulse",
-      title: "Market Pulse Today",
+      title: t("Market Pulse Today"),
       text: fearGreed
-        ? `Why BTC & ETH are moving and what today's news says. Mood: ${fearGreed.classification} (${fearGreed.value}).`
-        : "See why BTC & ETH are moving and what today's news says.",
-      prompt: "Give me today's market pulse: why are BTC and ETH moving, and what does the latest news say?",
+        ? t("Why BTC & ETH are moving and what today's news says. Mood: {mood} ({value}).", { mood: t(fearGreed.classification), value: fearGreed.value })
+        : t("See why BTC & ETH are moving and what today's news says."),
+      prompt: t("Give me today's market pulse: why are BTC and ETH moving, and what does the latest news say?"),
     },
     {
       icon: "pie",
-      title: "Build My Strategy",
-      text: "Get a step-by-step portfolio plan matched to your risk level.",
+      title: t("Build My Strategy"),
+      text: t("Get a step-by-step portfolio plan matched to your risk level."),
       prompt: risk
-        ? `Build me a step-by-step ${risk}-risk strategy for ${amount}, including how to buy in over time.`
-        : "Help me build a crypto portfolio strategy that fits me.",
+        ? t("Build me a step-by-step {risk} strategy for {amount}, including how to buy in over time.", { risk: riskWord, amount })
+        : t("Help me build a crypto portfolio strategy that fits me."),
     },
     {
       icon: "book",
-      title: "Learn the Basics",
-      text: "Understand crypto, DCA, and risk management without jargon.",
-      prompt: "Teach me the basics without jargon: what crypto is, how DCA works, and how to manage risk.",
+      title: t("Learn the Basics"),
+      text: t("Understand crypto, monthly investing and risk, without jargon."),
+      prompt: t("Teach me the basics without jargon: what crypto is, how DCA works, and how to manage risk."),
     },
     {
       icon: "search",
-      title: "Analyze a Specific Coin",
-      text: "Deep dive into any token's live metrics and sentiment.",
-      fill: "Give me a deep dive on ", // the user types the coin name
+      title: t("Analyze a Specific Coin"),
+      text: t("Live price, news and mood for any coin you name."),
+      fill: t("Give me a deep dive on "), // the user types the coin name
     },
   ];
 }
 
 function WelcomeCard({ user, fearGreed, onPick, onFill }) {
-  const tone = riskLabel(user.profile.risk_tolerance);
+  const tone = { low: "low", medium: "medium", high: "high" }[user.profile.risk_tolerance];
   return (
     <div className="flex min-h-full flex-col items-center justify-center py-6">
       <div className="card w-full max-w-[680px] p-6 sm:p-8">
@@ -50,15 +53,10 @@ function WelcomeCard({ user, fearGreed, onPick, onFill }) {
             <Icon name="spark" className="h-6 w-6" />
           </span>
           <div>
-            <h1 className="text-xl font-semibold text-white sm:text-2xl">Hi {user.username}! 👋</h1>
+            <h1 className="text-xl font-semibold text-white sm:text-2xl">{t("Hi {name}!", { name: `\u2068${user.username}\u2069` })} 👋</h1>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
-              I'm your personal Crypto Advisor
-              {tone ? (
-                <>
-                  {" "}— tailored to your <span className="font-medium text-slate-200">{tone}</span> risk profile
-                </>
-              ) : null}
-              . Ask me anything in plain language, in English or עברית, or choose a starting path below:
+              {tone ? t("I'm your personal crypto advisor, set to your {risk} risk level.", { risk: t(tone) }) : t("I'm your personal crypto advisor.")}{" "}
+              {t("Ask me anything in plain language, in English or Hebrew, or pick a starting point:")}
             </p>
           </div>
         </div>
@@ -68,7 +66,7 @@ function WelcomeCard({ user, fearGreed, onPick, onFill }) {
             <button
               key={c.title}
               onClick={() => (c.fill ? onFill(c.fill) : onPick(c.prompt))}
-              className="group rounded-xl border border-line bg-surface-2 p-4 text-left transition hover:-translate-y-0.5 hover:border-accent/50 hover:bg-accent/[0.04]"
+              className="group rounded-xl border border-line bg-surface-2 p-4 text-start transition hover:-translate-y-0.5 hover:border-accent/50 hover:bg-accent/[0.04]"
             >
               <span className="grid h-9 w-9 place-items-center rounded-lg bg-accent/10 text-accent transition group-hover:bg-accent/20">
                 <Icon name={c.icon} className="h-5 w-5" />
@@ -79,8 +77,9 @@ function WelcomeCard({ user, fearGreed, onPick, onFill }) {
           ))}
         </div>
 
-        <p className="mt-5 text-center text-[11px] text-slate-600">
-          Every number is fetched live · Not financial advice · Crypto is highly volatile
+        <p className="mt-5 flex items-center justify-center gap-1.5 text-xs text-slate-400">
+          <span className="live-dot h-1.5 w-1.5 rounded-full bg-up" aria-hidden="true" />
+          {t("Live data: every number is fetched when you ask")}
         </p>
       </div>
     </div>
@@ -136,9 +135,9 @@ export default function ChatView({
         {!historyOpen && (
           <button
             onClick={() => setHistoryOpen(true)}
-            className="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-slate-400 hover:text-white"
+            className="absolute top-3 start-3 z-10 inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-slate-400 hover:text-white"
           >
-            <Icon name="sidebar" className="h-4 w-4" /> History
+            <Icon name="sidebar" className="h-4 w-4" /> {t("History")}
           </button>
         )}
 
@@ -175,11 +174,11 @@ export default function ChatView({
               <button
                 type="button"
                 onClick={() => setCommittee(true)}
-                title="Deep Committee Analysis: Bull vs Bear vs Quant"
+                title={t("Investment committee: an optimist, a skeptic and a risk calculator look at one coin")}
                 className="flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-accent-2/40 bg-accent-2/10 px-3 text-xs font-medium text-indigo-200 transition hover:bg-accent-2/20"
               >
                 <Icon name="scale" className="h-4 w-4" />
-                <span className="hidden sm:inline">Committee</span>
+                <span className="hidden sm:inline">{t("Committee")}</span>
               </button>
               <textarea
                 ref={inputRef}
@@ -193,29 +192,27 @@ export default function ChatView({
                   }
                 }}
                 rows={1}
-                placeholder="Ask anything about crypto…"
+                placeholder={t("Ask anything about crypto…")}
                 className="max-h-40 min-h-[44px] min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-[15px] text-white placeholder:text-slate-500 focus:outline-none focus-visible:outline-none"
               />
               <button
                 type="submit"
-                aria-label="Send"
+                aria-label={t("Send")}
                 disabled={busy || !input.trim()}
                 className="grid h-11 w-11 place-items-center rounded-xl bg-accent text-obsidian transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-30"
               >
                 {busy ? (
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-obsidian border-t-transparent" />
                 ) : (
-                  <Icon name="arrow" className="h-5 w-5" />
+                  <Icon name="arrow" className="h-5 w-5 rtl:rotate-180" />
                 )}
               </button>
             </form>
-            <p className="mt-2 text-center text-[11px] text-slate-600">
-              Educational tool · Not financial advice · Crypto is highly volatile
-            </p>
+            <Disclaimer className="mt-2" />
           </div>
         </div>
       </section>
-      {committee && <CommitteeModal coin="BTC" onClose={() => setCommittee(false)} onAsk={(t) => submit(t)} />}
+      {committee && <CommitteeModal coin="BTC" onClose={() => setCommittee(false)} onAsk={(q) => submit(q)} />}
     </div>
   );
 }

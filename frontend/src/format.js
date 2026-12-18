@@ -1,3 +1,5 @@
+import { ltr, t } from "./i18n.jsx";
+
 export function formatUsd(n, { compactCents = false } = {}) {
   if (n == null) return "—";
   const digits = n >= 1000 && !compactCents ? 0 : n >= 1 ? 2 : n >= 0.01 ? 4 : 8;
@@ -23,7 +25,7 @@ export function formatCompactUsd(n) {
 
 export function formatPct(n) {
   if (n == null) return "—";
-  return `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
+  return ltr(`${n >= 0 ? "+" : ""}${n.toFixed(2)}%`);
 }
 
 export function formatQty(n) {
@@ -34,12 +36,12 @@ export function formatQty(n) {
 
 // "2026-12-16 04:34 UTC" -> "2h ago"
 export function timeAgo(utcString) {
-  const t = Date.parse(utcString.replace(" UTC", "Z").replace(" ", "T"));
-  if (Number.isNaN(t)) return utcString;
-  const mins = Math.max(0, Math.round((Date.now() - t) / 60000));
-  if (mins < 60) return `${mins}m ago`;
+  const ts = Date.parse(utcString.replace(" UTC", "Z").replace(" ", "T"));
+  if (Number.isNaN(ts)) return utcString;
+  const mins = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (mins < 60) return t("{n}m ago", { n: mins });
   const hrs = Math.round(mins / 60);
-  return hrs < 48 ? `${hrs}h ago` : `${Math.round(hrs / 24)}d ago`;
+  return hrs < 48 ? t("{n}h ago", { n: hrs }) : t("{n}d ago", { n: Math.round(hrs / 24) });
 }
 
 export const changeClass = (n) => (n == null ? "text-slate-400" : n >= 0 ? "text-up" : "text-down");

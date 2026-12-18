@@ -1,3 +1,4 @@
+import { t } from "../i18n.jsx";
 import { useEffect, useState } from "react";
 import { getSystem } from "../api";
 import ArchitecturePulse from "./ArchitecturePulse";
@@ -47,29 +48,29 @@ export default function GuardrailsModal({ open, onClose }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4">
       <div onClick={onClose} className="absolute inset-0 bg-black/70" />
-      <div role="dialog" aria-modal="true" aria-label="System and guardrails"
+      <div role="dialog" aria-modal="true" aria-label={t("System & guardrails")}
         className="card relative max-h-[88vh] w-full max-w-3xl overflow-y-auto shadow-2xl">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <div className="flex items-center gap-2">
             <Icon name="activity" className="h-5 w-5 text-accent" />
-            <h2 className="text-base font-semibold text-white">System &amp; Guardrails</h2>
+            <h2 className="text-base font-semibold text-white">{t("System & guardrails")}</h2>
           </div>
-          <button onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white">
+          <button onClick={onClose} aria-label={t("Close")} className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white">
             <Icon name="close" className="h-5 w-5" />
           </button>
         </div>
 
         {error && <p className="px-5 pt-4 text-sm text-red-300">{error}</p>}
-        {!data && !error && <p className="px-5 py-6 text-sm text-slate-500">Loading…</p>}
+        {!data && !error && <p className="px-5 py-6 text-sm text-slate-500">{t("Loading…")}</p>}
 
         {data && (
           <div className="space-y-6 px-5 py-5">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
-                ["Model", data.model],
-                ["Database", data.database === "postgresql" ? "PostgreSQL" : "SQLite"],
-                ["Avg. first token", ms(lat.avg_first_token_ms)],
-                ["Avg. full answer", ms(lat.avg_total_ms)],
+                [t("Model"), data.model],
+                [t("Database"), data.database === "postgresql" ? "PostgreSQL" : "SQLite"],
+                [t("Avg. first token"), ms(lat.avg_first_token_ms)],
+                [t("Avg. full answer"), ms(lat.avg_total_ms)],
               ].map(([k, v]) => (
                 <div key={k} className="rounded-lg border border-line bg-surface-2 px-3 py-2.5">
                   <div className="text-[10px] uppercase tracking-wide text-slate-500">{k}</div>
@@ -84,20 +85,20 @@ export default function GuardrailsModal({ open, onClose }) {
 
             <section>
               <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-                Data providers · {data.cache_entries} cached responses
+                {t("Data providers")} · {t("{n} cached responses", { n: data.cache_entries })}
               </h3>
               {Object.keys(data.providers).length === 0 ? (
-                <p className="text-xs text-slate-500">No external calls yet in this server run.</p>
+                <p className="text-xs text-slate-500">{t("No external calls yet in this server run.")}</p>
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-line">
                   <table className="num w-full text-xs">
-                    <thead className="bg-surface-2 text-left text-[10px] uppercase tracking-wide text-slate-500">
+                    <thead className="bg-surface-2 text-start text-[10px] uppercase tracking-wide text-slate-500">
                       <tr>
-                        <th className="px-3 py-2 font-medium">Provider</th>
-                        <th className="px-3 py-2 text-right font-medium">Latency</th>
-                        <th className="px-3 py-2 text-right font-medium">Calls</th>
-                        <th className="px-3 py-2 text-right font-medium">Cache hits</th>
-                        <th className="px-3 py-2 text-right font-medium">Errors</th>
+                        <th className="px-3 py-2 font-medium">{t("Provider")}</th>
+                        <th className="px-3 py-2 text-end font-medium">{t("Latency")}</th>
+                        <th className="px-3 py-2 text-end font-medium">{t("Calls")}</th>
+                        <th className="px-3 py-2 text-end font-medium">{t("Cache hits")}</th>
+                        <th className="px-3 py-2 text-end font-medium">{t("Errors")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -107,12 +108,12 @@ export default function GuardrailsModal({ open, onClose }) {
                             <span className="flex items-center gap-2">
                               <Status p={p} /> {PROVIDER_NAMES[host] || host}
                             </span>
-                            {p.last_error && <span className="block pl-4 text-[10px] text-amber-300">last error: {p.last_error}</span>}
+                            {p.last_error && <span className="block ps-4 text-[10px] text-amber-300">last error: {p.last_error}</span>}
                           </td>
-                          <td className="px-3 py-2 text-right font-mono text-slate-300">{ms(p.last_latency_ms)}</td>
-                          <td className="px-3 py-2 text-right font-mono text-slate-300">{p.requests}</td>
-                          <td className="px-3 py-2 text-right font-mono text-up">{p.cache_hits}</td>
-                          <td className="px-3 py-2 text-right font-mono text-slate-400">{p.errors}</td>
+                          <td className="px-3 py-2 text-end font-mono text-slate-300">{ms(p.last_latency_ms)}</td>
+                          <td className="px-3 py-2 text-end font-mono text-slate-300">{p.requests}</td>
+                          <td className="px-3 py-2 text-end font-mono text-up">{p.cache_hits}</td>
+                          <td className="px-3 py-2 text-end font-mono text-slate-400">{p.errors}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -126,7 +127,7 @@ export default function GuardrailsModal({ open, onClose }) {
             </section>
 
             <section>
-              <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Active safety rules</h3>
+              <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">{t("Active safety rules")}</h3>
               <ul className="space-y-1.5">
                 {data.guardrails.map((g) => (
                   <li key={g} className="flex gap-2 text-xs text-slate-300">

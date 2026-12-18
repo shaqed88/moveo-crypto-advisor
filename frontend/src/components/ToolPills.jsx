@@ -1,3 +1,4 @@
+import { t } from "../i18n.jsx";
 import { useState } from "react";
 import Icon from "./Icon";
 
@@ -28,10 +29,10 @@ function Step({ tool, last }) {
       <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-xs ${
         status === "running" ? "border-accent/40 text-white" : status === "failed" ? "border-down/40 text-red-300" : "border-line text-slate-300"}`}>
         <Icon name={icon} className={`h-3.5 w-3.5 ${status === "running" ? "text-accent" : "text-slate-500"}`} />
-        {label}
+        {t(label)}
       </span>
       <span className="min-w-0 truncate font-mono text-[11px] text-slate-500" title={tool.summary} dir="auto">
-        {status === "running" ? "running" : tool.summary || status}
+        {status === "running" ? t("running") : tool.summary || t(status)}
       </span>
     </li>
   );
@@ -43,7 +44,7 @@ export default function ToolPills({ tools, streaming }) {
   if (!tools.length) return null;
   const expanded = streaming || open;
   const failed = tools.filter((t) => t.status === "failed").length;
-  const done = tools.filter((t) => t.status !== "running").length;
+  const done = tools.filter((x) => x.status !== "running").length;
 
   return (
     <div className="mb-4" dir="ltr">
@@ -55,8 +56,8 @@ export default function ToolPills({ tools, streaming }) {
       >
         <span aria-hidden="true" className={`transition-transform ${expanded ? "rotate-90" : ""}`}>▸</span>
         {streaming && done < tools.length
-          ? `Working, step ${done + 1}`
-          : `${tools.length} ${tools.length === 1 ? "step" : "steps"}${failed ? `, ${failed} failed` : ""}`}
+          ? t("Working, step {n}", { n: done + 1 })
+          : `${tools.length === 1 ? t("1 step") : t("{n} steps", { n: tools.length })}${failed ? `, ${t("{n} failed", { n: failed })}` : ""}`}
       </button>
       {expanded && (
         <ol className="mt-1.5">

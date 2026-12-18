@@ -1,3 +1,5 @@
+import { t } from "./i18n.jsx";
+
 // Profile options, labels and localStorage persistence - one source of truth
 // for the onboarding cards, the profile drawer and the navbar pill.
 
@@ -32,9 +34,9 @@ export function profileSummary(profile, mode) {
   const parts = [];
   const exp = labelOf(EXPERIENCE, profile.experience_level);
   const risk = labelOf(RISK, profile.risk_tolerance);
-  if (exp) parts.push(exp);
-  if (risk) parts.push(`${risk} Risk`);
-  parts.push(`${labelOf(MODES, mode)} Mode`);
+  if (exp) parts.push(t(exp));
+  if (risk) parts.push(t(`${risk} risk`));
+  parts.push(t(`${labelOf(MODES, mode)} mode`));
   return parts.join(" • ");
 }
 

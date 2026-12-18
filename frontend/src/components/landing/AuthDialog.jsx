@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "../Icon";
+import { t } from "../../i18n.jsx";
 
 function Field({ label, ...props }) {
   return (
@@ -50,16 +51,16 @@ export default function AuthDialog({ tab, onTab, onClose, onSubmit, onDemo, demo
       <div className="p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <h2 id="auth-title" className="text-lg font-semibold tracking-tight text-white">
-            {signup ? "Create your account" : "Welcome back"}
+            {signup ? t("Create your account") : t("Welcome back")}
           </h2>
-          <button type="button" onClick={() => ref.current.close()} aria-label="Close"
-            className="-mr-1.5 rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white">
+          <button type="button" onClick={() => ref.current.close()} aria-label={t("Close")}
+            className="-me-1.5 rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white">
             <Icon name="close" className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 border-b border-line" role="tablist" aria-label="Account">
-          {[["signin", "Sign In"], ["signup", "Create Account"]].map(([id, label]) => (
+        <div className="mt-4 grid grid-cols-2 border-b border-line" role="tablist" aria-label={t("Account")}>
+          {[["signin", t("Sign In")], ["signup", t("Create Account")]].map(([id, label]) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => onTab(id)}
               className={`-mb-px border-b-2 py-2.5 text-sm font-medium transition-colors ${
                 tab === id ? "border-accent text-white" : "border-transparent text-slate-400 hover:text-slate-200"}`}>
@@ -70,34 +71,34 @@ export default function AuthDialog({ tab, onTab, onClose, onSubmit, onDemo, demo
 
         <form onSubmit={submit} className="mt-5 space-y-4">
           {signup && (
-            <Field label="Full name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name"
-              placeholder="e.g. Satoshi Nakamoto" required maxLength={60} />
+            <Field label={t("Full name")} dir="auto" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name"
+              placeholder={t("e.g. Satoshi Nakamoto")} required maxLength={60} />
           )}
-          <Field label={signup ? "Email" : "Email (or username)"} value={email} onChange={(e) => setEmail(e.target.value)}
-            type={signup ? "email" : "text"} autoComplete={signup ? "email" : "username"} placeholder="you@example.com" required maxLength={254} />
-          <Field label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-            autoComplete={signup ? "new-password" : "current-password"} placeholder={signup ? "At least 8 characters" : "Your password"}
+          <Field label={signup ? t("Email") : t("Email (or username)")} value={email} onChange={(e) => setEmail(e.target.value)}
+            dir="ltr" type={signup ? "email" : "text"} autoComplete={signup ? "email" : "username"} placeholder="you@example.com" required maxLength={254} />
+          <Field label={t("Password")} type="password" value={password} onChange={(e) => setPassword(e.target.value)}
+            dir="ltr" autoComplete={signup ? "new-password" : "current-password"} placeholder={signup ? t("At least 8 characters") : t("Your password")}
             required minLength={signup ? 8 : 1} maxLength={72} />
-          {error && <p role="alert" className="rounded-lg border border-down/30 bg-down/10 px-3 py-2 text-xs text-red-300">{error}</p>}
+          {error && <p role="alert" className="rounded-lg border border-down/30 bg-down/10 px-3 py-2 text-xs text-red-300">{t(error)}</p>}
           <button type="submit" disabled={Boolean(busy)}
             className="w-full rounded-lg bg-accent py-2.5 text-sm font-semibold text-obsidian transition hover:brightness-110 active:scale-[0.99] disabled:opacity-50">
-            {busy === "form" ? "Please wait…" : signup ? "Create Account" : "Sign In"}
+            {busy === "form" ? t("Please wait…") : signup ? t("Create Account") : t("Sign In")}
           </button>
-          {signup && <p className="text-center text-xs text-slate-500">Next: a short quiz to build your daily dashboard.</p>}
+          {signup && <p className="text-center text-xs text-slate-500">{t("Next: a short quiz to build your daily dashboard.")}</p>}
         </form>
       </div>
 
       <div className="border-t border-line bg-surface-2 p-5 sm:px-6">
-        <p className="text-sm font-medium text-white">Just reviewing?</p>
+        <p className="text-sm font-medium text-white">{t("Just reviewing?")}</p>
         <p className="mt-1 text-xs leading-relaxed text-slate-400">
-          Open a ready account with preferences, chats and a saved portfolio.
+          {t("Open a ready account with preferences, chats and a saved portfolio.")}
         </p>
         <button type="button" onClick={onDemo} disabled={Boolean(busy)}
           className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border border-accent/40 bg-accent/10 py-2.5 text-sm font-semibold text-accent transition hover:border-accent/70 hover:bg-accent/20 disabled:opacity-50">
-          {busy === "demo" ? "Opening the demo workspace…" : "Launch Demo Workspace"}
-          <Icon name="arrow" className="h-4 w-4" />
+          {busy === "demo" ? t("Opening the demo workspace…") : t("Launch Demo Workspace")}
+          <Icon name="arrow" className="h-4 w-4 rtl:rotate-180" />
         </button>
-        <p className="mt-2.5 text-center font-mono text-[11px] text-slate-500">
+        <p dir="ltr" className="mt-2.5 text-center font-mono text-[11px] text-slate-500">
           {demo.email} / {demo.password}
         </p>
       </div>
