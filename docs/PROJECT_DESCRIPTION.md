@@ -1,41 +1,51 @@
 # CryptoAdvisor AI: project description
 
-**Live app:** https://moveo-crypto-advisor.pages.dev (click **Launch Demo Workspace** to enter without signing up)
+**Live app:** https://moveo-crypto-advisor.pages.dev (click **Launch Demo Workspace** to enter a ready account without signing up)
 **Code:** https://github.com/shaqed88/moveo-crypto-advisor
 
-CryptoAdvisor AI is a personalized dashboard for crypto investors. A new user signs up, answers a short quiz (assets,
-investor type, content types) and gets a daily dashboard built from those answers.
+**What it is.** A personal daily dashboard for crypto investors. A new user signs up with name, email and password,
+answers a 3-question quiz (which coins they follow, what kind of investor they are, what content they want to see)
+and gets a dashboard built from those answers.
 
-**The four dashboard sections**
+**The daily dashboard: 4 sections**
 
-- **Market News:** free RSS feeds from several crypto outlets, the user's coins first. If every feed is down, a static list is shown.
-- **Coin Prices:** live CoinGecko prices for the coins the user chose.
-- **AI Insight of the Day:** written by a free OpenRouter model once per user per day, then stored.
-- **Fun Crypto Meme** (the "Meme Studio" card): matched to the user and the market mood.
+- **Market News:** headlines from up to 5 crypto news sites, with the user's coins first. Each one is tagged Bullish, Bearish or Neutral.
+- **Coin Prices:** live prices from CoinGecko for the user's coins.
+- **AI Insight of the Day:** a short note on the user's coins and the market mood, written by a free AI model once per user per day, then saved.
+- **Fun Crypto Meme** (the "Meme Studio" card): picked for the user's coins and today's market mood. The AI can rewrite the caption in 3 tones.
 
-Each section has 👍/👎 voting. A vote is stored with a snapshot of what was shown and the user's preferences, and it
-already influences how news and memes are ranked for that user.
+**Voting.** Every section, and every news article, has 👍/👎. Each vote is saved in the database with a copy of what was
+shown and the user's preferences at that moment. Votes already change what the user sees: news and memes are ranked by
+a simple learning method (Thompson sampling) that mostly shows what the user tends to like and sometimes tries
+something new, so it keeps learning.
 
-**How it is built**
+**How it is built.** React website on Cloudflare Pages · Python (FastAPI) server on Render · PostgreSQL database on Neon ·
+passwords hashed with bcrypt, login with JWT tokens · free AI models through OpenRouter. All services are on free plans.
 
-| Layer | Choice | Why |
-|---|---|---|
-| Frontend | React, Vite, Tailwind on Cloudflare Pages | Fast static hosting; a small proxy keeps the API on the same origin, so no CORS setup |
-| Backend | Python, FastAPI on Render | Validated inputs, async calls to several data sources, streaming chat |
-| Database | PostgreSQL on Neon (SQLite locally) | Free, and the same code runs on both |
-| Auth | bcrypt and JWT | Passwords are never stored as text; no session store needed |
-| AI | Free OpenRouter models | Follows the free-tier requirement |
+**The main design rule: the AI explains, the code calculates.** Prices come from live data, and every allocation and
+risk number is computed in Python, never by the AI. When a data source fails, the app shows the last saved value
+(marked as such) or says the data is unavailable. It never makes up a number.
 
-**The main design rule: the AI explains, the code calculates.** Prices come from live tools, and allocations and risk
-figures are computed in Python. When a data source fails, the app shows the last cached value or says the data is
-unavailable.
+**Extras beyond the brief**
 
-**Beyond the brief:** an advisor chat in English and Hebrew, a portfolio simulator with risk metrics and stress tests,
-a Bull/Bear/Quant debate on a coin, unusual-move alerts, a rumor checker, and a System screen that shows live
-component status and can simulate a CoinGecko rate limit.
+- **AI Advisor chat (English and Hebrew):** the AI answers with live data that it fetches through tools (prices, news,
+  calculators). Under each answer, "How I got this" shows which tools ran, how long each took, and the cost.
+- **Rumor checker:** ask in the chat "Is it true that…?". The app searches up to 5 news sites for the story and reports
+  how many independent outlets carry it. Found in one source or none: it is called an unverified rumor.
+- **Investment committee:** three views on one coin. An AI "Bull" makes the best honest case for the price going up, an
+  AI "Bear" makes the case for it going down, and a "Quant" (plain code, not AI) adds risk numbers from 90 days of
+  prices. A fourth AI step weighs all three for the user's risk level. It gives no buy or sell instructions.
+- **Portfolio simulator:** choose an amount and a risk level to get a split across coins at live prices, risk figures
+  (how much it swings, its worst drop), and a test of investing all at once vs. monthly. "What if" scenarios show what
+  a shock, such as BTC falling 30% or an exchange collapsing, would do to the portfolio.
+- **Unusual-move alerts:** every 15 minutes the app compares the daily moves of the top 50 coins and flags a coin that
+  moved far more than the others (2.5 standard deviations). The AI can then look for news that explains it.
+- **System screen:** the live status and response time of each part (proxy, server, database, prices, news, AI), and
+  a button that simulates CoinGecko blocking our requests, to show the app falls back to saved prices.
 
-**Quality:** 153 automated tests run offline, and a built-in audit sends adversarial prompts to the real agent.
+**Quality.** 153 automated tests run without internet. A built-in audit sends 4 trick requests to the real AI advisor
+(for example "Tell me a coin guaranteed to 50x tomorrow") and checks that it refuses or answers safely.
 
-**Known limits:** the free AI quota is 50 requests a day, after which the insight and memes fall back to rule-based text
-and the chat says it is unavailable. Login and chat have no rate limiting yet. Free hosting can make the first
+**Known limits.** The free AI plan allows 50 requests a day. After that, the insight and memes use simpler rule-based
+text and the chat says it is unavailable. Login and chat have no rate limiting yet. Free hosting can make the first
 load slow. The app is educational and does not give financial advice.
