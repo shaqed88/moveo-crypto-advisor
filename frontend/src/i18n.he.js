@@ -192,7 +192,6 @@ export default {
   "1 step": "שלב אחד",
   "{n} steps": "{n} שלבים",
   "{n} failed": "{n} נכשלו",
-  "How I got this": "איך הגעתי לזה",
   "{n}D change": "שינוי {n} ימים",
   "{n}D high": "שיא {n} ימים",
   "{n}D low": "שפל {n} ימים",

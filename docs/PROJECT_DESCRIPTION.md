@@ -29,7 +29,7 @@ risk number is computed in Python, never by the AI. When a data source fails, th
 **Extras beyond the brief**
 
 - **AI Advisor chat (English and Hebrew):** the AI answers with live data that it fetches through tools (prices, news,
-  calculators). Under each answer, "How I got this" shows which tools ran, how long each took, and the cost.
+  calculators). While it works, the chat shows which tools it is using.
 - **Rumor checker:** ask in the chat "Is it true that…?". The app searches up to 5 news sites for the story and reports
   how many independent outlets carry it. Found in one source or none: it is called an unverified rumor.
 - **Investment committee:** three views on one coin. An AI "Bull" makes the best honest case for the price going up, an

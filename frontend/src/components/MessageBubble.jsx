@@ -1,5 +1,4 @@
 import { t } from "../i18n.jsx";
-import TracePanel from "./TracePanel";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import AllocationCard from "./AllocationCard";
@@ -57,7 +56,6 @@ export default function MessageBubble({ message, showFollowups = false, onFollow
           </div>
         )}
         <NewsChips articles={message.news} />
-        {!message.streaming && <TracePanel trace={message.trace} />}
         {showFollowups && message.followups?.length > 0 && (
           <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label={t("Suggested follow-ups")} dir={dir}>
             {message.followups.map((f) => (
