@@ -40,7 +40,8 @@ logger = logging.getLogger("advisor.free_llm")
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 FREE_MODELS = [m.strip() for m in os.getenv(
-    "FREE_MODELS", "z-ai/glm-5.3:free,google/gemma-4-31b-it:free,nvidia/nemotron-3.5-lightning:free"
+    "FREE_MODELS", "prime-intellect/intellect-4:free,z-ai/glm-5.3:free,google/gemma-4-31b-it:free,"
+                   "nvidia/nemotron-3.5-lightning:free,recursive/flint-v1.1:free"  # five different providers
 ).split(",") if m.strip()]
 TIMEOUT_S = float(os.getenv("FREE_LLM_TIMEOUT_S", "60"))
 RETRY_429_S = float(os.getenv("FREE_LLM_RETRY_S", "4"))
@@ -53,17 +54,20 @@ CREATE_S = 20.0  # the same for short answers that are not streamed
 NEXT_DATA_S = 45.0  # a pause this long in the middle of an answer means the connection is dead
 MAX_ATTEMPTS = 3
 SLOW_S = 10 * 60  # a model that hung goes to the end of the line for this long
+BUSY_S = 60  # the same for a model whose provider is rate-limited
 _slow_until: dict[str, float] = {}
 
 
 def model_order() -> list[str]:
+    """The next 3 models to try (OpenRouter's limit per request): healthy ones first, in the given order."""
     now = time.monotonic()
-    return sorted(FREE_MODELS, key=lambda m: _slow_until.get(m, 0) > now)[:3]  # stable: keeps the given order
+    return sorted(FREE_MODELS, key=lambda m: max(_slow_until.get(m, 0), now))[:3]
 
 
-def _mark_slow(model: str) -> None:
-    logger.warning("free model %s is busy or gave no answer in time: trying the others first", model)
-    _slow_until[model] = time.monotonic() + SLOW_S
+def _mark_slow(models: list[str], seconds: float = SLOW_S) -> None:
+    logger.warning("free models busy or not answering: %s. Trying the others first", ", ".join(models))
+    for m in models:
+        _slow_until[m] = time.monotonic() + seconds
 
 
 def _can_retry(exc: "FreeLLMError", attempt: int) -> bool:
@@ -232,7 +236,7 @@ class _Stream:
                 await self.__aexit__()
                 if not _can_retry(exc, attempt):
                     raise
-                if exc.status == 429:
+                if exc.status == 429 and attempt:  # every model was busy: give them a moment
                     await asyncio.sleep(RETRY_429_S)
             except BaseException:  # cancelled while connecting: __aexit__ does not run when __aenter__ fails
                 await self.__aexit__()
@@ -251,13 +255,13 @@ class _Stream:
                 self._lines = self._resp.aiter_lines()
                 self._first = await self._next_chunk()
         except TimeoutError as exc:
-            _mark_slow(body["models"][0])
+            _mark_slow(body["models"][:1])
             raise FreeLLMError(UNREACHABLE) from exc
         except httpx.HTTPError as exc:
             raise FreeLLMError(UNREACHABLE) from exc
         except FreeLLMError as exc:
-            if exc.status == 429 and not exc.quota_used_up:
-                _mark_slow(body["models"][0])
+            if exc.status == 429 and not exc.quota_used_up:  # OpenRouter has tried all three
+                _mark_slow(body["models"], BUSY_S)
             raise
 
     async def _next_chunk(self) -> dict[str, Any] | None:
@@ -334,16 +338,16 @@ class _Messages:
             data = resp.json()
         except asyncio.CancelledError:  # the caller's own time limit ran out
             if time.monotonic() - started > 10:
-                _mark_slow(body["models"][0])
+                _mark_slow(body["models"][:1])
             raise
         except (TimeoutError, httpx.TimeoutException) as exc:
-            _mark_slow(body["models"][0])
+            _mark_slow(body["models"][:1])
             raise FreeLLMError(UNREACHABLE) from exc
         except (httpx.HTTPError, json.JSONDecodeError) as exc:
             raise FreeLLMError(UNREACHABLE) from exc
         except FreeLLMError as exc:
-            if exc.status == 429 and not exc.quota_used_up:
-                _mark_slow(body["models"][0])
+            if exc.status == 429 and not exc.quota_used_up:  # OpenRouter has tried all three
+                _mark_slow(body["models"], BUSY_S)
             raise
         if err := data.get("error"):
             raise FreeLLMError(f"Free AI model error: {err.get('message')}"[:240], err.get("code"))
@@ -357,7 +361,7 @@ class _Messages:
             except FreeLLMError as exc:
                 if not _can_retry(exc, attempt):
                     raise
-                if exc.status == 429:
+                if exc.status == 429 and attempt:  # every model was busy: give them a moment
                     await asyncio.sleep(RETRY_429_S)
         choice = data["choices"][0]
         msg = choice.get("message") or {}
