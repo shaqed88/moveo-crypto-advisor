@@ -40,12 +40,39 @@ logger = logging.getLogger("advisor.free_llm")
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 FREE_MODELS = [m.strip() for m in os.getenv(
-    "FREE_MODELS", "z-ai/glm-5.3:free,google/gemma-4-31b-it:free,nvidia/nemotron-3-ultra-550b-a55b:free"
+    "FREE_MODELS", "z-ai/glm-5.3:free,google/gemma-4-31b-it:free,nvidia/nemotron-3.5-lightning:free"
 ).split(",") if m.strip()]
 TIMEOUT_S = float(os.getenv("FREE_LLM_TIMEOUT_S", "60"))
 RETRY_429_S = float(os.getenv("FREE_LLM_RETRY_S", "4"))
 
 UNREACHABLE = "The free AI models could not be reached."
+# OpenRouter moves to the next model on an error, but not when a model accepts the request and then hangs.
+# So we wait this long for a sign of life, then ask again with another model first.
+FIRST_DATA_S = float(os.getenv("FREE_LLM_FIRST_DATA_S", "15"))
+CREATE_S = 20.0  # the same for short answers that are not streamed
+NEXT_DATA_S = 45.0  # a pause this long in the middle of an answer means the connection is dead
+MAX_ATTEMPTS = 3
+SLOW_S = 10 * 60  # a model that hung goes to the end of the line for this long
+_slow_until: dict[str, float] = {}
+
+
+def model_order() -> list[str]:
+    now = time.monotonic()
+    return sorted(FREE_MODELS, key=lambda m: _slow_until.get(m, 0) > now)[:3]  # stable: keeps the given order
+
+
+def _mark_slow(model: str) -> None:
+    logger.warning("free model %s gave no answer in time: trying the others first", model)
+    _slow_until[model] = time.monotonic() + SLOW_S
+
+
+def _can_retry(exc: "FreeLLMError", attempt: int) -> bool:
+    """Timeouts, dropped connections and 5xx: another model may work. 429: one more try. Other 4xx: no."""
+    if attempt + 1 >= MAX_ATTEMPTS:
+        return False
+    if exc.status == 429:
+        return attempt == 0
+    return not isinstance(exc.status, int) or exc.status >= 500
 LAST_MODEL: dict[str, str] = {}  # which model really answered last, shown in labels and /api/system
 
 
@@ -141,7 +168,7 @@ def build_message(text: str, calls: dict[int, dict[str, str]], finish: str | Non
 # --- the client ---------------------------------------------------------------------
 def _body(kwargs: dict[str, Any], stream: bool) -> dict[str, Any]:
     body: dict[str, Any] = {
-        "models": FREE_MODELS[:3],
+        "models": model_order(),
         "messages": to_openai_messages(kwargs.get("system"), kwargs["messages"]),
         "max_tokens": min(int(kwargs.get("max_tokens", 4000)), 8000),
         "reasoning": {"effort": "low", "exclude": True},
@@ -175,25 +202,55 @@ class _Stream:
         self.text, self.calls, self.finish, self.model = "", {}, None, FREE_MODELS[0]
         self._client: httpx.AsyncClient | None = None
         self._resp: httpx.Response | None = None
+        self._lines: Any = None
+        self._first: dict[str, Any] | None = None
 
     async def __aenter__(self):
-        self._client = httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_S, connect=10))
-        for attempt in range(2):
-            req = self._client.build_request("POST", OPENROUTER_URL, headers=_headers(), json=_body(self.kwargs, True))
+        for attempt in range(MAX_ATTEMPTS):
             try:
+                await self._connect()
+                return self
+            except FreeLLMError as exc:
+                await self.__aexit__()
+                if not _can_retry(exc, attempt):
+                    raise
+                if exc.status == 429:
+                    await asyncio.sleep(RETRY_429_S)
+            except BaseException:  # cancelled while connecting: __aexit__ does not run when __aenter__ fails
+                await self.__aexit__()
+                raise
+
+    async def _connect(self) -> None:
+        """Send the request and wait for the first piece of data, so a hung model is noticed here."""
+        body = _body(self.kwargs, True)
+        self._client = httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_S, connect=10))
+        try:
+            async with asyncio.timeout(FIRST_DATA_S):
+                req = self._client.build_request("POST", OPENROUTER_URL, headers=_headers(), json=body)
                 self._resp = await self._client.send(req, stream=True)
-            except httpx.HTTPError as exc:
-                await self._client.aclose()  # __aexit__ does not run when __aenter__ fails
-                raise FreeLLMError(UNREACHABLE) from exc
-            if self._resp.status_code != 429 or attempt:
-                break
-            await self._resp.aclose()
-            await asyncio.sleep(RETRY_429_S)
-        if self._resp.status_code >= 400:
-            text = (await self._resp.aread()).decode("utf-8", "replace")
-            await self.__aexit__()
-            _raise_for(self._resp, text)
-        return self
+                if self._resp.status_code >= 400:
+                    _raise_for(self._resp, (await self._resp.aread()).decode("utf-8", "replace"))
+                self._lines = self._resp.aiter_lines()
+                self._first = await self._next_chunk()
+        except TimeoutError as exc:
+            _mark_slow(body["models"][0])
+            raise FreeLLMError(UNREACHABLE) from exc
+        except httpx.HTTPError as exc:
+            raise FreeLLMError(UNREACHABLE) from exc
+
+    async def _next_chunk(self) -> dict[str, Any] | None:
+        """The next data chunk, or None at the end."""
+        async for line in self._lines:
+            if not line.startswith("data: "):
+                continue  # ": OPENROUTER PROCESSING" keep-alive comments
+            data = line[6:].strip()
+            if data == "[DONE]":
+                return None
+            chunk = json.loads(data)
+            if err := chunk.get("error"):
+                raise FreeLLMError(f"Free AI model error: {err.get('message', err)}"[:240], err.get("code"))
+            return chunk
+        return None
 
     async def __aexit__(self, *exc):
         if self._resp is not None:
@@ -209,19 +266,12 @@ class _Stream:
         try:
             async for piece in self._parse_lines():
                 yield piece
-        except httpx.HTTPError as exc:  # the connection dropped mid-answer
+        except (httpx.HTTPError, TimeoutError) as exc:  # the connection dropped or froze mid-answer
             raise FreeLLMError(UNREACHABLE) from exc
 
     async def _parse_lines(self):
-        async for line in self._resp.aiter_lines():
-            if not line.startswith("data: "):
-                continue  # ": OPENROUTER PROCESSING" keep-alive comments
-            data = line[6:].strip()
-            if data == "[DONE]":
-                break
-            chunk = json.loads(data)
-            if err := chunk.get("error"):
-                raise FreeLLMError(f"Free AI model error: {err.get('message', err)}"[:240], err.get("code"))
+        chunk = self._first
+        while chunk is not None:
             self.model = chunk.get("model") or self.model
             for choice in chunk.get("choices") or []:
                 delta = choice.get("delta") or {}
@@ -235,6 +285,7 @@ class _Stream:
                     slot["name"] = fn.get("name") or slot["name"]
                     slot["arguments"] += fn.get("arguments") or ""
                 self.finish = choice.get("finish_reason") or self.finish
+            chunk = await asyncio.wait_for(self._next_chunk(), NEXT_DATA_S)
 
     async def get_final_message(self) -> NS:
         LAST_MODEL["model"] = self.model
@@ -252,17 +303,36 @@ class _Messages:
     def stream(self, **kwargs: Any) -> _Stream:
         return _Stream(kwargs)
 
+    async def _post(self, body: dict[str, Any]) -> dict[str, Any]:
+        started = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(CREATE_S, connect=10)) as client, asyncio.timeout(CREATE_S):
+                resp = await client.post(OPENROUTER_URL, headers=_headers(), json=body)
+            _raise_for(resp, resp.text)
+            data = resp.json()
+        except asyncio.CancelledError:  # the caller's own time limit ran out
+            if time.monotonic() - started > 10:
+                _mark_slow(body["models"][0])
+            raise
+        except (TimeoutError, httpx.TimeoutException) as exc:
+            _mark_slow(body["models"][0])
+            raise FreeLLMError(UNREACHABLE) from exc
+        except (httpx.HTTPError, json.JSONDecodeError) as exc:
+            raise FreeLLMError(UNREACHABLE) from exc
+        if err := data.get("error"):
+            raise FreeLLMError(f"Free AI model error: {err.get('message')}"[:240], err.get("code"))
+        return data
+
     async def create(self, **kwargs: Any) -> NS:
-        async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
-            for attempt in range(2):
-                resp = await client.post(OPENROUTER_URL, headers=_headers(), json=_body(kwargs, False))
-                if resp.status_code != 429 or attempt:
-                    break
-                await asyncio.sleep(RETRY_429_S)
-        _raise_for(resp, resp.text)
-        data = resp.json()
-        if data.get("error"):
-            raise FreeLLMError(f"Free AI model error: {data['error'].get('message')}"[:240])
+        for attempt in range(MAX_ATTEMPTS):
+            try:
+                data = await self._post(_body(kwargs, False))
+                break
+            except FreeLLMError as exc:
+                if not _can_retry(exc, attempt):
+                    raise
+                if exc.status == 429:
+                    await asyncio.sleep(RETRY_429_S)
         choice = data["choices"][0]
         msg = choice.get("message") or {}
         model = data.get("model") or FREE_MODELS[0]

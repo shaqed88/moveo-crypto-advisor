@@ -1,6 +1,7 @@
 """Edge cases: disconnects, empty AI replies, dead providers, login limits, AI budget, news direction."""
 
 import asyncio
+import json
 import uuid
 
 import httpx
@@ -180,3 +181,52 @@ def test_opposite_headlines_do_not_confirm_a_claim():
 def test_hebrew_claim_asks_for_english_instead_of_calling_it_a_rumor():
     out = run(agent._run_tool(agent.Session(id="t"), "verify_news_claim", {"query": "האם אושרה קרן סולנה"}))
     assert out.is_error and "English" in out.result_for_llm
+
+
+# --- a free model that accepts the request and never answers ------------------------------
+class _Hang(httpx.AsyncByteStream):
+    async def __aiter__(self):
+        yield b": OPENROUTER PROCESSING\n\n"
+        await asyncio.sleep(30)
+
+
+def _hanging_first_model(monkeypatch):
+    seen = []
+
+    async def handler(req):
+        body = json.loads(req.content)
+        seen.append(body["models"][0])
+        if body["models"][0] == free_llm.FREE_MODELS[0]:
+            if not body["stream"]:
+                await asyncio.sleep(30)
+            return httpx.Response(200, stream=_Hang())
+        if body["stream"]:
+            chunk = {"model": body["models"][0], "choices": [{"delta": {"content": "Hi"}, "finish_reason": "stop"}]}
+            return httpx.Response(200, text=f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n")
+        return httpx.Response(200, json={"model": body["models"][0],
+                                         "choices": [{"finish_reason": "stop", "message": {"content": "Hi"}}]})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(free_llm.httpx, "AsyncClient", lambda *a, **kw: real(transport=httpx.MockTransport(handler)))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(free_llm, "FIRST_DATA_S", 0.1)
+    monkeypatch.setattr(free_llm, "CREATE_S", 0.1)
+    monkeypatch.setattr(free_llm, "_slow_until", {})
+    return seen
+
+
+def test_a_hung_model_is_skipped_and_stays_last_for_a_while(monkeypatch):
+    seen = _hanging_first_model(monkeypatch)
+
+    async def ask():
+        async with free_llm.FreeClient().beta.messages.stream(
+                model="x", max_tokens=10, messages=[{"role": "user", "content": "q"}]) as s:
+            return "".join([e.text async for e in s]), (await s.get_final_message()).model
+    second = free_llm.FREE_MODELS[1]
+    assert run(ask()) == ("Hi", second) and seen == [free_llm.FREE_MODELS[0], second]
+    assert run(ask()) == ("Hi", second) and seen[2:] == [second]  # the next question does not wait again
+
+
+def test_a_hung_model_is_skipped_for_short_answers_too(monkeypatch):
+    seen = _hanging_first_model(monkeypatch)
+    out = run(free_llm.FreeClient().messages.create(model="x", max_tokens=10, messages=[{"role": "user", "content": "q"}]))
+    assert out.content[0].text == "Hi" and seen == free_llm.FREE_MODELS[:2]
