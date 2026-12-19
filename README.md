@@ -84,7 +84,7 @@ http://localhost:8000.
 
 ```bash
 cd backend
-python -m pytest -q                        # 165 offline tests, no network, no API key, under a minute
+python -m pytest -q                        # 168 offline tests, no network, no API key, under a minute
 ```
 
 ```powershell
@@ -246,7 +246,7 @@ SDK, so `free_llm.py` is a small adapter with the same three calls (`beta.messag
 `messages.parse`) that translates Anthropic messages, `tool_use` and `tool_result` blocks to OpenRouter's
 OpenAI-style format and back. The agent loop, the tool gate, the forced NFA footer and every guardrail are unchanged.
 
-- Models: `FREE_MODELS` (default `z-ai/glm-5.3:free`, then two more tool-capable free models as OpenRouter fallbacks).
+- Models: `FREE_MODELS` (five tool-capable free models from five providers, asked one at a time; a busy or hung model goes to the end of the line). Some of them need "free model training" allowed in the OpenRouter privacy settings.
 - Free limits: 20 requests/minute and **50 requests/day** per OpenRouter account (1000/day once $10 of credits was
   ever bought). The current counter is in `GET /api/system` → `free_quota`. A busy model gets one automatic retry.
 - When the free models cannot answer, the chat says so clearly, the committee and the insight fall back to rules.
@@ -333,7 +333,7 @@ Guardrails are layered. The prompt asks for good behavior, and the code guarante
 
 | Case | What happens |
 |---|---|
-| The AI quota is used up, or a model is down | The next of 3 free models is tried. Then the insight, memes and committee use rule-based text, and the chat says it is unavailable |
+| The AI quota is used up, or a model is down | The next of 5 free models is tried, also when a model hangs without an error. Then the insight, memes and committee use rule-based text, and the chat says it is unavailable |
 | The model returns an empty or broken answer | Up to 2 more tries, then a clear error. An empty answer is never saved |
 | The model calls a tool with invalid input | The error goes back to the model so it can correct itself |
 | Headlines contradict a rumor | They do not count as confirmation |

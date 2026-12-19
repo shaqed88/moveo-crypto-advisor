@@ -33,7 +33,7 @@ An agent is only as accurate as its context. The work took several days and long
 
 1. **Spec.** I define the feature and its limits.
 2. **Plan and build.** The agent reads the existing code, plans the change and implements it.
-3. **Automated tests.** 165 tests run without internet: scripted AI replies, simulated network and a temporary database.
+3. **Automated tests.** 168 tests run without internet: scripted AI replies, simulated network and a temporary database.
    They give the same result every time and use no AI quota.
 4. **Browser check.** The agent uses the app like a real user and reads the console and network for errors.
 5. **My review.** I go over the running app and decide: accept, change or reject.
@@ -45,7 +45,7 @@ An agent is only as accurate as its context. The work took several days and long
   the server's strict validation (`extra="forbid"`) rejected it. Unknown fields are still rejected: this one was declared
   explicitly, the site was corrected, and a regression test was added.
 - **A recommendation I rejected.** Claude advised a paid model for the chat, because free ones are less reliable. I kept the
-  project 100% free, and reliability was built in code: three models in line, retries and clear errors.
+  project 100% free, and reliability was built in code: five models in line, retries and clear errors.
 - **A free model that disappeared** from OpenRouter mid-project. The single model was replaced by an ordered list, with
   rule-based text behind it for the daily insight.
 
