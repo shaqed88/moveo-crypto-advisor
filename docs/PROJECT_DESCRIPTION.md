@@ -14,10 +14,9 @@ and gets a dashboard built from those answers.
 - **AI Insight of the Day:** a short note on the user's coins and the market mood, written by a free AI model once per user per day, then saved.
 - **Fun Crypto Meme** (the "Meme Studio" card): picked for the user's coins and today's market mood. The AI can rewrite the caption in 3 tones.
 
-**Voting.** Every section, and every news article, has 👍/👎. Each vote is saved in the database with a copy of what was
+**Voting.** Every section, and every news article, has thumbs up / thumbs down buttons. Each vote is saved in the database with a copy of what was
 shown and the user's preferences at that moment. Votes already change what the user sees: news and memes are ranked by
-a simple learning method (Thompson sampling) that mostly shows what the user tends to like and sometimes tries
-something new, so it keeps learning.
+a simple learning method (Thompson sampling) that mostly shows what the user tends to like and sometimes tries something new. The saved votes are also ready-made examples for training a real ranking model later, beyond this simple method.
 
 **How it is built.** React website on Cloudflare Pages · Python (FastAPI) server on Render · PostgreSQL database on Neon ·
 passwords hashed with bcrypt, login with JWT tokens · free AI models through OpenRouter. All services are on free plans.
@@ -31,7 +30,7 @@ risk number is computed in Python, never by the AI. When a data source fails, th
 - **AI Advisor chat (English and Hebrew):** the AI answers with live data that it fetches through tools (prices, news,
   calculators). While it works, the chat shows which tools it is using.
 - **Rumor checker:** ask in the chat "Is it true that…?". The app searches up to 5 news sites for the story and reports
-  how many independent outlets carry it. Found in one source or none: it is called an unverified rumor.
+  how many independent outlets carry it. If only one outlet has it, the app says so. If none does, it is called an unverified rumor.
 - **Investment committee:** three views on one coin. An AI "Bull" makes the best honest case for the price going up, an
   AI "Bear" makes the case for it going down, and a "Quant" (plain code, not AI) adds risk numbers from 90 days of
   prices. A fourth AI step weighs all three for the user's risk level. It gives no buy or sell instructions.
@@ -40,7 +39,7 @@ risk number is computed in Python, never by the AI. When a data source fails, th
   a shock, such as BTC falling 30% or an exchange collapsing, would do to the portfolio.
 - **Unusual-move alerts:** every 15 minutes the app compares the daily moves of the top 50 coins and flags a coin that
   moved far more than the others (2.5 standard deviations). The AI can then look for news that explains it.
-- **Hebrew interface:** an EN / עב switch translates the interface and flips it to right-to-left. The chat
+- **Hebrew interface:** a language switch translates the interface and flips it to right-to-left. The chat
   answers Hebrew questions in Hebrew; the daily insight and the committee texts are written in English.
 - **System screen:** the live status and response time of each part (proxy, server, database, prices, news, AI), and
   a button that simulates CoinGecko blocking our requests, to show the app falls back to saved prices.

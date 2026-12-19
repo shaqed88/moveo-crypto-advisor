@@ -11,8 +11,8 @@ I was the product owner: I decided what to build, set the constraints, reviewed 
 |---|---|---|
 | **Specification** | Gemini | Turned my ideas into detailed written specs: scope, data shapes, limits |
 | **Implementation** | Claude Code (Claude Opus 5.5) | Planned and wrote the React frontend, the FastAPI backend, the database layer, the tests and the draft documentation |
-| **Runtime verification** | MCP: browser server | Let the agent open the app, click, type, and read the page, the console and the network traffic. More than 400 calls, on the local build and the live site, in desktop and phone sizes |
-| **Architecture diagrams** | MCP: Visualizer server | Drew the system structure inside the conversation |
+| **Verification** | MCP: browser server | Let the agent open the app, click, type, and read the page, the console and the network traffic. More than 400 calls, on the local build and the live site, in desktop and phone sizes |
+| **Diagrams** | MCP: Visualizer | Drew the system structure inside the conversation |
 | **API knowledge** | Skill: `claude-api` | Reference for the agent loop: streaming, tool use, structured output |
 | **Code review** | Skill: `code-review` | Read the backend looking for real failure cases |
 | **Design review** | Skill: `impeccable` | Checked contrast, tap-target size and generic "AI-made" patterns |
@@ -39,14 +39,24 @@ An agent is only as accurate as its context. The work took several days and long
 5. **My review.** I go over the running app and decide: accept, change or reject.
 6. **Ship.** A push to GitHub deploys the site and the server. Key flows are then checked again on the live site.
 
-## 4. AI inside the product
+## 4. Where the AI's output was not enough
+
+- **A bug that passed the tests.** On the live site I found that onboarding failed. The site sent back a currency field, and
+  the server's strict validation (`extra="forbid"`) rejected it. Unknown fields are still rejected: this one was declared
+  explicitly, the site was corrected, and a regression test was added.
+- **A recommendation I rejected.** Claude advised a paid model for the chat, because free ones are less reliable. I kept the
+  project 100% free, and reliability was built in code: three models in line, retries and clear errors.
+- **A free model that disappeared** from OpenRouter mid-project. The single model was replaced by an ordered list, with
+  rule-based text behind it for the daily insight.
+
+## 5. AI inside the product
 
 The app has its own AI agents, built with the same approach: limited tools and checked output.
 
 | Component | What it does | What controls it |
 |---|---|---|
-| **Advisor** | Chat agent with 11 tools over live data | Up to 6 tool rounds, validated inputs, saved trace of models, tools and timing |
-| **Market watcher** | Background agent that scans 50 coins every 15 minutes | At most 4 AI calls a day, and none when no news matches |
-| **Investment committee** | Bull and Bear agents argue, a Chief agent decides | Fixed, validated output. Risk numbers come from code |
+| **Advisor** | Chat agent with 11 tools over live data | Up to 6 tool rounds, validated inputs, saved run trace |
+| **Market watcher** | Scans 50 coins in the background every 15 min | At most 4 AI calls a day, and none when no news matches |
+| **Committee** | Bull and Bear agents argue, a Chief agent decides | Fixed, validated output. Risk numbers come from code |
 | **Red team** | 4 trick prompts test the real advisor on demand | Code checks and a separate AI judge |
-| **Learning from votes** | Ranks news and memes by the user's 👍/👎 (Thompson sampling) | Each vote saves what the user saw and their preferences, so it can serve as training data later |
+| **Vote learning** | Ranks news and memes by the user's thumbs up / down votes (Thompson sampling) | Each vote saves what the user saw and their preferences, so it can serve as training data later |
