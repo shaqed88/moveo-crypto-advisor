@@ -84,7 +84,7 @@ http://localhost:8000.
 
 ```bash
 cd backend
-python -m pytest -q                        # 168 offline tests, no network, no API key, under a minute
+python -m pytest -q                        # 170 offline tests, no network, no API key, under a minute
 ```
 
 ```powershell

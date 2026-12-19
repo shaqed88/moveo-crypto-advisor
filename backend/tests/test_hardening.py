@@ -258,3 +258,37 @@ def test_a_busy_model_is_skipped_but_a_used_up_quota_stops_at_once(monkeypatch):
     with pytest.raises(free_llm.FreeLLMError, match="quota is used up"):
         run(free_llm.FreeClient().messages.create(**ask))
     assert len(seen) == 1
+
+
+@pytest.mark.parametrize("stream", [True, False])
+def test_every_model_is_tried_before_one_is_asked_twice(monkeypatch, stream):
+    """Live bug: two busy models were asked again and again, and the others were never reached."""
+    seen, last = [], free_llm.FREE_MODELS[-1]
+
+    def handler(req):
+        model = json.loads(req.content)["models"][0]
+        seen.append(model)
+        if model != last:
+            return httpx.Response(429, json={"error": {"message": "busy"}})
+        if stream:
+            chunk = {"choices": [{"delta": {"content": "Hi"}, "finish_reason": "stop"}]}
+            return httpx.Response(200, text=f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n")
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": "Hi"}}]})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(free_llm.httpx, "AsyncClient", lambda *a, **kw: real(transport=httpx.MockTransport(handler)))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(free_llm, "RETRY_429_S", 0)
+    # the last two models failed a while ago, and for longer than a busy model waits
+    later = free_llm.time.monotonic() + 300
+    monkeypatch.setattr(free_llm, "_slow_until", {m: later for m in free_llm.FREE_MODELS[-2:]})
+    ask = dict(model="x", max_tokens=10, messages=[{"role": "user", "content": "q"}])
+
+    async def go():
+        if not stream:
+            return await free_llm.FreeClient().messages.create(**ask)
+        async with free_llm.FreeClient().beta.messages.stream(**ask) as s:
+            async for _ in s:
+                pass
+            return await s.get_final_message()
+    assert run(go()).content[0].text == "Hi"
+    assert seen == free_llm.FREE_MODELS

@@ -33,7 +33,7 @@ An agent is only as accurate as its context. The work took several days and long
 
 1. **Spec.** I define the feature and its limits.
 2. **Plan and build.** The agent reads the existing code, plans the change and implements it.
-3. **Automated tests.** 168 tests run without internet: scripted AI replies, simulated network and a temporary database.
+3. **Automated tests.** 170 tests run without internet: scripted AI replies, simulated network and a temporary database.
    They give the same result every time and use no AI quota.
 4. **Browser check.** The agent uses the app like a real user and reads the console and network for errors.
 5. **My review.** I go over the running app and decide: accept, change or reject.

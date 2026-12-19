@@ -52,7 +52,7 @@ UNREACHABLE = "The free AI models could not be reached."
 FIRST_DATA_S = float(os.getenv("FREE_LLM_FIRST_DATA_S", "12"))
 CREATE_S = 20.0  # the same for short answers that are not streamed
 NEXT_DATA_S = 45.0  # a pause this long in the middle of an answer means the connection is dead
-MAX_ATTEMPTS = max(len(FREE_MODELS), 2)
+MAX_ATTEMPTS = len(FREE_MODELS) + 1  # every model once, then one more try after a short wait
 SLOW_S = 10 * 60  # a model that hung goes to the end of the line for this long
 BUSY_S = 60  # the same for a model whose provider is rate-limited
 _slow_until: dict[str, float] = {}
@@ -62,6 +62,14 @@ def model_order() -> list[str]:
     """Healthy models first, in the given order; then the one that has waited longest."""
     now = time.monotonic()
     return sorted(FREE_MODELS, key=lambda m: max(_slow_until.get(m, 0), now))
+
+
+def _next_model(tried: list[str]) -> str:
+    """The best model this question has not tried yet. When all were tried: the one that has waited longest."""
+    order = model_order()
+    model = next((m for m in order if m not in tried), order[0])
+    tried.append(model)
+    return model
 
 
 def _mark_slow(models: list[str], seconds: float = SLOW_S, reason: str = "no answer in time") -> None:
@@ -178,9 +186,9 @@ def build_message(text: str, calls: dict[int, dict[str, str]], finish: str | Non
 
 
 # --- the client ---------------------------------------------------------------------
-def _body(kwargs: dict[str, Any], stream: bool) -> dict[str, Any]:
+def _body(kwargs: dict[str, Any], stream: bool, model: str) -> dict[str, Any]:
     body: dict[str, Any] = {
-        "models": model_order()[:1],
+        "models": [model],
         "messages": to_openai_messages(kwargs.get("system"), kwargs["messages"]),
         "max_tokens": min(int(kwargs.get("max_tokens", 4000)), 8000),
         "reasoning": {"effort": "low", "exclude": True},
@@ -234,9 +242,10 @@ class _Stream:
         self._first: dict[str, Any] | None = None
 
     async def __aenter__(self):
+        tried: list[str] = []
         for attempt in range(MAX_ATTEMPTS):
             try:
-                await self._connect()
+                await self._connect(_next_model(tried))
                 return self
             except FreeLLMError as exc:
                 await self.__aexit__()
@@ -248,9 +257,9 @@ class _Stream:
                 await self.__aexit__()
                 raise
 
-    async def _connect(self) -> None:
+    async def _connect(self, model: str) -> None:
         """Send the request and wait for the first piece of data, so a hung model is noticed here."""
-        body = _body(self.kwargs, True)
+        body = _body(self.kwargs, True, model)
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_S, connect=10))
         try:
             async with asyncio.timeout(FIRST_DATA_S):
@@ -261,7 +270,7 @@ class _Stream:
                 self._lines = self._resp.aiter_lines()
                 self._first = await self._next_chunk()
         except TimeoutError as exc:
-            _mark_slow(body["models"][:1])
+            _mark_slow(body["models"])
             raise FreeLLMError(UNREACHABLE) from exc
         except httpx.HTTPError as exc:
             _mark_slow(body["models"], BUSY_S, f"connection failed: {type(exc).__name__}")
@@ -345,10 +354,10 @@ class _Messages:
             data = resp.json()
         except asyncio.CancelledError:  # the caller's own time limit ran out
             if time.monotonic() - started > 10:
-                _mark_slow(body["models"][:1])
+                _mark_slow(body["models"])
             raise
         except (TimeoutError, httpx.TimeoutException) as exc:
-            _mark_slow(body["models"][:1])
+            _mark_slow(body["models"])
             raise FreeLLMError(UNREACHABLE) from exc
         except (httpx.HTTPError, json.JSONDecodeError) as exc:
             _mark_slow(body["models"], BUSY_S, f"connection failed: {type(exc).__name__}")
@@ -363,9 +372,10 @@ class _Messages:
         return data
 
     async def create(self, **kwargs: Any) -> NS:
+        tried: list[str] = []
         for attempt in range(MAX_ATTEMPTS):
             try:
-                data = await self._post(_body(kwargs, False))
+                data = await self._post(_body(kwargs, False, _next_model(tried)))
                 break
             except FreeLLMError as exc:
                 if not _can_retry(exc, attempt):
