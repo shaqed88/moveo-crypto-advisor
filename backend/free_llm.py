@@ -62,26 +62,28 @@ def model_order() -> list[str]:
 
 
 def _mark_slow(model: str) -> None:
-    logger.warning("free model %s gave no answer in time: trying the others first", model)
+    logger.warning("free model %s is busy or gave no answer in time: trying the others first", model)
     _slow_until[model] = time.monotonic() + SLOW_S
 
 
 def _can_retry(exc: "FreeLLMError", attempt: int) -> bool:
-    """Timeouts, dropped connections and 5xx: another model may work. 429: one more try. Other 4xx: no."""
+    """Timeouts, dropped connections, 5xx and a busy model: another one may work. Daily quota, other 4xx: no."""
     if attempt + 1 >= MAX_ATTEMPTS:
         return False
     if exc.status == 429:
-        return attempt == 0
+        return not exc.quota_used_up
     return not isinstance(exc.status, int) or exc.status >= 500
+LAST_ERROR: dict[str, Any] = {}  # the last provider failure, shown in /api/system for diagnosis
 LAST_MODEL: dict[str, str] = {}  # which model really answered last, shown in labels and /api/system
 
 
 class FreeLLMError(Exception):
     """The free models could not answer (status is the HTTP status when there was one)."""
 
-    def __init__(self, message: str, status: int | None = None):
+    def __init__(self, message: str, status: int | None = None, quota_used_up: bool = False):
         super().__init__(message)
         self.status = status
+        self.quota_used_up = quota_used_up
 
 
 def label(model: str | None = None) -> str:
@@ -186,9 +188,25 @@ def _headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {key}", "X-Title": "CryptoAdvisor AI"}
 
 
+def _error_reason(body_text: str) -> str:
+    """Only the message fields of an OpenRouter error (the full body also holds the account id)."""
+    try:
+        err = json.loads(body_text).get("error") or {}
+        meta = err.get("metadata") or {}
+        parts = [err.get("message"), meta.get("provider_name"), meta.get("raw")]
+    except (ValueError, AttributeError):
+        parts = ["unreadable error"]
+    reason = " | ".join(str(p) for p in parts if p)[:300]
+    LAST_ERROR.update(reason=reason, at=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()))
+    return reason
+
+
 def _raise_for(resp: httpx.Response, body_text: str) -> None:
     if resp.status_code == 429:
-        logger.warning("OpenRouter 429: %s", body_text[:300])
+        reason = _error_reason(body_text)
+        logger.warning("OpenRouter 429: %s", reason)
+        if "per-day" in reason:
+            raise FreeLLMError("Today's free AI quota is used up (HTTP 429).", 429, quota_used_up=True)
         raise FreeLLMError("The free AI models are busy or today's free quota is used up (HTTP 429).", 429)
     if resp.status_code >= 400:
         raise FreeLLMError(f"Free AI model error (HTTP {resp.status_code}): {body_text[:200]}", resp.status_code)
@@ -237,6 +255,10 @@ class _Stream:
             raise FreeLLMError(UNREACHABLE) from exc
         except httpx.HTTPError as exc:
             raise FreeLLMError(UNREACHABLE) from exc
+        except FreeLLMError as exc:
+            if exc.status == 429 and not exc.quota_used_up:
+                _mark_slow(body["models"][0])
+            raise
 
     async def _next_chunk(self) -> dict[str, Any] | None:
         """The next data chunk, or None at the end."""
@@ -319,6 +341,10 @@ class _Messages:
             raise FreeLLMError(UNREACHABLE) from exc
         except (httpx.HTTPError, json.JSONDecodeError) as exc:
             raise FreeLLMError(UNREACHABLE) from exc
+        except FreeLLMError as exc:
+            if exc.status == 429 and not exc.quota_used_up:
+                _mark_slow(body["models"][0])
+            raise
         if err := data.get("error"):
             raise FreeLLMError(f"Free AI model error: {err.get('message')}"[:240], err.get("code"))
         return data

@@ -230,3 +230,30 @@ def test_a_hung_model_is_skipped_for_short_answers_too(monkeypatch):
     seen = _hanging_first_model(monkeypatch)
     out = run(free_llm.FreeClient().messages.create(model="x", max_tokens=10, messages=[{"role": "user", "content": "q"}]))
     assert out.content[0].text == "Hi" and seen == free_llm.FREE_MODELS[:2]
+
+
+def test_a_busy_model_is_skipped_but_a_used_up_quota_stops_at_once(monkeypatch):
+    seen, message = [], {"text": "Provider returned error"}
+
+    def handler(req):
+        first = json.loads(req.content)["models"][0]
+        seen.append(first)
+        if first == free_llm.FREE_MODELS[0]:
+            return httpx.Response(429, json={"error": {"message": message["text"], "metadata": {"raw": "busy"}},
+                                             "user_id": "user_secret"})
+        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": "Hi"}}]})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(free_llm.httpx, "AsyncClient", lambda *a, **kw: real(transport=httpx.MockTransport(handler)))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(free_llm, "RETRY_429_S", 0)
+    monkeypatch.setattr(free_llm, "_slow_until", {})
+    ask = dict(model="x", max_tokens=10, messages=[{"role": "user", "content": "q"}])
+    assert run(free_llm.FreeClient().messages.create(**ask)).content[0].text == "Hi" and seen == free_llm.FREE_MODELS[:2]
+    assert free_llm.LAST_ERROR["reason"] == "Provider returned error | busy"  # no account id
+
+    seen.clear()
+    free_llm._slow_until.clear()
+    message["text"] = "Rate limit exceeded: free-models-per-day"
+    with pytest.raises(free_llm.FreeLLMError, match="quota is used up"):
+        run(free_llm.FreeClient().messages.create(**ask))
+    assert len(seen) == 1
