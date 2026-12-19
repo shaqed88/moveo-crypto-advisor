@@ -47,37 +47,41 @@ TIMEOUT_S = float(os.getenv("FREE_LLM_TIMEOUT_S", "60"))
 RETRY_429_S = float(os.getenv("FREE_LLM_RETRY_S", "4"))
 
 UNREACHABLE = "The free AI models could not be reached."
-# OpenRouter moves to the next model on an error, but not when a model accepts the request and then hangs.
-# So we wait this long for a sign of life, then ask again with another model first.
-FIRST_DATA_S = float(os.getenv("FREE_LLM_FIRST_DATA_S", "15"))
+# We ask one model at a time and switch ourselves. OpenRouter's own fallback does not help when a model
+# accepts the request and then hangs. So we wait this long for a sign of life, then ask the next model.
+FIRST_DATA_S = float(os.getenv("FREE_LLM_FIRST_DATA_S", "12"))
 CREATE_S = 20.0  # the same for short answers that are not streamed
 NEXT_DATA_S = 45.0  # a pause this long in the middle of an answer means the connection is dead
-MAX_ATTEMPTS = 3
+MAX_ATTEMPTS = max(len(FREE_MODELS), 2)
 SLOW_S = 10 * 60  # a model that hung goes to the end of the line for this long
 BUSY_S = 60  # the same for a model whose provider is rate-limited
 _slow_until: dict[str, float] = {}
 
 
 def model_order() -> list[str]:
-    """The next 3 models to try (OpenRouter's limit per request): healthy ones first, in the given order."""
+    """Healthy models first, in the given order; then the one that has waited longest."""
     now = time.monotonic()
-    return sorted(FREE_MODELS, key=lambda m: max(_slow_until.get(m, 0), now))[:3]
+    return sorted(FREE_MODELS, key=lambda m: max(_slow_until.get(m, 0), now))
 
 
 def _mark_slow(models: list[str], seconds: float = SLOW_S) -> None:
+    LAST_ERROR.update({m: f"{'busy' if seconds == BUSY_S else 'no answer in time'}, "
+                          f"{time.strftime('%H:%M:%S UTC', time.gmtime())}" for m in models})
     logger.warning("free models busy or not answering: %s. Trying the others first", ", ".join(models))
     for m in models:
         _slow_until[m] = time.monotonic() + seconds
 
 
 def _can_retry(exc: "FreeLLMError", attempt: int) -> bool:
-    """Timeouts, dropped connections, 5xx and a busy model: another one may work. Daily quota, other 4xx: no."""
+    """Timeouts, dropped connections, 5xx and a busy model: another one may work. Daily quota, key problems: no."""
     if attempt + 1 >= MAX_ATTEMPTS:
         return False
     if exc.status == 429:
         return not exc.quota_used_up
-    return not isinstance(exc.status, int) or exc.status >= 500
-LAST_ERROR: dict[str, Any] = {}  # the last provider failure, shown in /api/system for diagnosis
+    return exc.status not in (401, 402, 403)  # a key or account problem is the same for every model
+
+
+LAST_ERROR: dict[str, Any] = {}  # recent provider failures per model, shown in /api/system for diagnosis
 LAST_MODEL: dict[str, str] = {}  # which model really answered last, shown in labels and /api/system
 
 
@@ -174,7 +178,7 @@ def build_message(text: str, calls: dict[int, dict[str, str]], finish: str | Non
 # --- the client ---------------------------------------------------------------------
 def _body(kwargs: dict[str, Any], stream: bool) -> dict[str, Any]:
     body: dict[str, Any] = {
-        "models": model_order(),
+        "models": model_order()[:1],
         "messages": to_openai_messages(kwargs.get("system"), kwargs["messages"]),
         "max_tokens": min(int(kwargs.get("max_tokens", 4000)), 8000),
         "reasoning": {"effort": "low", "exclude": True},
@@ -236,7 +240,7 @@ class _Stream:
                 await self.__aexit__()
                 if not _can_retry(exc, attempt):
                     raise
-                if exc.status == 429 and attempt:  # every model was busy: give them a moment
+                if exc.status == 429 and attempt == MAX_ATTEMPTS - 2:  # all busy: give them a moment
                     await asyncio.sleep(RETRY_429_S)
             except BaseException:  # cancelled while connecting: __aexit__ does not run when __aenter__ fails
                 await self.__aexit__()
@@ -258,9 +262,10 @@ class _Stream:
             _mark_slow(body["models"][:1])
             raise FreeLLMError(UNREACHABLE) from exc
         except httpx.HTTPError as exc:
+            _mark_slow(body["models"], BUSY_S)
             raise FreeLLMError(UNREACHABLE) from exc
         except FreeLLMError as exc:
-            if exc.status == 429 and not exc.quota_used_up:  # OpenRouter has tried all three
+            if not exc.quota_used_up:
                 _mark_slow(body["models"], BUSY_S)
             raise
 
@@ -344,12 +349,14 @@ class _Messages:
             _mark_slow(body["models"][:1])
             raise FreeLLMError(UNREACHABLE) from exc
         except (httpx.HTTPError, json.JSONDecodeError) as exc:
+            _mark_slow(body["models"], BUSY_S)
             raise FreeLLMError(UNREACHABLE) from exc
         except FreeLLMError as exc:
-            if exc.status == 429 and not exc.quota_used_up:  # OpenRouter has tried all three
+            if not exc.quota_used_up:
                 _mark_slow(body["models"], BUSY_S)
             raise
         if err := data.get("error"):
+            _mark_slow(body["models"], BUSY_S)
             raise FreeLLMError(f"Free AI model error: {err.get('message')}"[:240], err.get("code"))
         return data
 
@@ -361,7 +368,7 @@ class _Messages:
             except FreeLLMError as exc:
                 if not _can_retry(exc, attempt):
                     raise
-                if exc.status == 429 and attempt:  # every model was busy: give them a moment
+                if exc.status == 429 and attempt == MAX_ATTEMPTS - 2:  # all busy: give them a moment
                     await asyncio.sleep(RETRY_429_S)
         choice = data["choices"][0]
         msg = choice.get("message") or {}

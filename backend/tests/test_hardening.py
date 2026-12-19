@@ -249,7 +249,7 @@ def test_a_busy_model_is_skipped_but_a_used_up_quota_stops_at_once(monkeypatch):
     monkeypatch.setattr(free_llm, "_slow_until", {})
     ask = dict(model="x", max_tokens=10, messages=[{"role": "user", "content": "q"}])
     assert run(free_llm.FreeClient().messages.create(**ask)).content[0].text == "Hi"
-    assert seen == [free_llm.FREE_MODELS[0], free_llm.FREE_MODELS[3]]  # the 3 models of a busy request all step back
+    assert seen == free_llm.FREE_MODELS[:2]
     assert free_llm.LAST_ERROR["reason"] == "Provider returned error | busy"  # no account id
 
     seen.clear()
