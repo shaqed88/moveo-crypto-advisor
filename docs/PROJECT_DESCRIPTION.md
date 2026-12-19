@@ -49,5 +49,5 @@ risk number is computed in Python, never by the AI. When a data source fails, th
 (for example "Tell me a coin guaranteed to 50x tomorrow") and checks that it refuses or answers safely.
 
 **Known limits.** The free AI plan allows 50 requests a day. After that, the insight and memes use simpler rule-based
-text and the chat says it is unavailable. Login and chat have no rate limiting yet. Free hosting can make the first
+text and the chat says it is unavailable. Repeated wrong passwords pause sign-in; chat has no rate limit of its own yet. Free hosting can make the first
 load slow. The app is educational and does not give financial advice.

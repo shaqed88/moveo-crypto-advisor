@@ -331,10 +331,13 @@ Guardrails are layered. The prompt asks for good behavior, and the code guarante
 
 ## Edge cases
 
-The AI-related cases are in [how I used AI tools](docs/AI_TOOLS_SUMMARY.md). The rest:
-
 | Case | What happens |
 |---|---|
+| The AI quota is used up, or a model is down | The next of 3 free models is tried. Then the insight, memes and committee use rule-based text, and the chat says it is unavailable |
+| The model returns an empty or broken answer | Up to 2 more tries, then a clear error. An empty answer is never saved |
+| The model calls a tool with invalid input | The error goes back to the model so it can correct itself |
+| Headlines contradict a rumor | They do not count as confirmation |
+| The user closes the page mid-answer | The unfinished turn is removed from the history |
 | CoinGecko is down or rate-limits us | Retry, then the last known price with its real fetch time, for up to 6 hours. After that: "unavailable" |
 | A provider sends an HTML page instead of data | Treated as a failed request, so the last known value is used |
 | One news site is down | The other four continue. If all are down, the dashboard shows a static list |
@@ -371,7 +374,7 @@ The AI-related cases are in [how I used AI tools](docs/AI_TOOLS_SUMMARY.md). The
 
 - **JWT in `localStorage`**: simple, but readable by injected scripts. Next: an httpOnly cookie with CSRF
   protection, refresh tokens, and server-side revocation.
-- **No rate limiting** on login or chat. Needed before going public: per-IP login throttling and per-user token
+- **Rate limiting is partial.** Repeated wrong passwords pause an account, but there is no limit on chat. Needed before going public: per-IP login throttling and per-user token
   budgets.
 - **`create_all` instead of migrations.** Next: Alembic for schema changes.
 - **A client that disconnects mid-answer** doesn't get that turn saved.
