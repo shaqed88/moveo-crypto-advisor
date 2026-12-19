@@ -1,50 +1,98 @@
-# How I used AI tools
+# How I used AI
 
-I ran this project as the product owner and reviewer, with an AI coding agent as the engineer. I decided what to build,
-set the rules, checked every result in a real browser, and steered the next round. The agent wrote the code.
+AI works on two levels in this project. **It built the product:** I directed an AI coding agent equipped with MCP
+servers, skills, hooks and memory. **It runs inside the product:** a tool-using advisor, a committee of agents that
+debate each other, a background agent that watches the market on its own, and an AI judge that tests the advisor.
 
-## My AI toolchain
+I was the product owner: I decided what to build, set the rules, reviewed the running app and directed every round.
+Claude Code was the engineer and wrote the code.
 
-| Layer | Tool | What it did in this project |
+## Part 1: AI that built the product
+
+### My toolchain
+
+| Layer | Tool | What it did |
 |---|---|---|
-| **Coding agent** | **Claude Code** (desktop app, Claude Opus 5.5) | Wrote the backend, frontend and 153 tests, debugged, deployed, and drafted these documents |
-| **Spec writing** | **Gemini** | Turned my ideas into detailed written specs that I handed to Claude Code |
-| **MCP: browser** | Claude Code's built-in browser (MCP server) | The agent opened the real app, clicked through it, read the page, the console and network errors, switched to phone size, and took screenshots. More than 400 browser tool calls over the project, on the local build and on the live site |
-| **MCP: diagrams** | Visualizer (MCP server) | Inline diagrams that explained the architecture to me, so I can explain it myself |
-| **Skills** | `claude-api` | Anthropic's reference for the Claude API: streaming, tool use and structured output, used to build the agent loop correctly |
-| | `eli5` (installed plugin) | Explains how each part works in simple Hebrew with everyday analogies. I used it to learn the whole system |
-| **Hooks** | Claude Code `PostToolUse` and `SessionStart` hooks | While the app was running, a built-in hook reminded the agent after file writes to check the change in the browser. After a long session was summarized, a hook restored the open task list, so no step was lost |
-| **Memory** | Claude Code persistent memory | Project facts and my rules (free only, never print secrets, reply in Hebrew) carried over between sessions |
-| **In the product** | Free models on OpenRouter | The AI inside the app (chat, insight, memes, committee). Not a development tool |
+| **Coding agent** | **Claude Code** (Claude Opus 5.5) | Built the React frontend, the FastAPI backend, the database layer and 153 automated tests, and drafted the documentation |
+| **Spec partner** | **Gemini** | Turned my ideas into detailed written specs, which became the instructions for Claude Code |
+| **MCP: browser** | Built-in browser server | Gave the agent eyes and hands: it opened the app, clicked, typed, read the page, the console and the network traffic, and took screenshots. More than 400 browser tool calls, on the local build and the live site, in desktop and phone sizes |
+| **MCP: diagrams** | Visualizer server | Drew the system architecture inside the conversation |
+| **Skill: `claude-api`** | Expert reference loaded on demand | Guided the design of the agent loop: streaming, tool use and structured output |
+| **Skill: `eli5`** | Teaching plugin | Walked me through every layer of the system in plain Hebrew, so I can explain each decision |
+| **Hooks** | Claude Code's `PostToolUse` and `SessionStart` | Automatic reminders at key moments: check the change in the browser after editing a file, and pick up the open task list when a long session continues |
+| **Memory** | Persistent project memory | Carried decisions, architecture and my rules across days of work |
 
-## How I worked
+### The development loop
 
-Every feature went through the same loop:
+1. **Spec.** I defined the feature and its limits, usually with Gemini.
+2. **Build.** Claude Code planned the work, wrote the code and extended the tests.
+3. **Verify.** It ran the automated tests and used the app through the browser, like a real user.
+4. **Review.** I went over the running app and directed the next round.
+5. **Ship.** A push to GitHub deploys the site and the server automatically.
 
-1. **Spec.** I wrote what I wanted, usually with Gemini, including the limits ("free only", "do not touch the login").
-2. **Build with tests.** Claude Code implemented it and ran the 153 offline tests.
-3. **Check in a real browser.** Through the browser MCP the agent used the app like a user, in English and Hebrew, on
-   desktop and phone sizes, and fixed what it found before showing me.
-4. **My review.** I looked at the running app and decided what to change next.
-5. **Deploy.** A push to GitHub deployed the site to Cloudflare. The agent then checked the live site.
+### The rules I set
 
-## Rules I gave the agent
+- **Free only.** Every AI feature runs on free models, with a budget of 50 requests a day.
+- **The AI explains, the code calculates.** Prices, allocations and risk numbers come from live data and Python.
+- **Secrets stay out of the code.** Keys live in the hosting environment, never in the repository.
+- **Extend, don't break.** New features must keep the login, the API and the existing tests working.
 
-- **Everything free.** I moved all AI features from a paid Claude model to free OpenRouter models, and accepted the
-  limit of 50 requests a day instead of keeping a paid backup.
-- **Secrets stay secret.** API keys and the database password must never be printed or committed. I pasted the
-  production ones straight into Render. Reviewers get a read-only database user.
-- **The AI explains, the code calculates.** Prices, allocations and risk numbers come from live data and Python code,
-  never from a model.
-- **Nothing ships unchecked.** A visible change has to be checked in a running browser, not only by tests.
+## Part 2: AI that runs inside the product
 
-## Decisions I made
+### 1. The advisor: an agent with 11 tools
 
-- **Hosting.** I chose Cloudflare for the site. Claude Code recommended Render for the Python backend and Neon for the
-  database, and I agreed.
-- **Scope.** I kept the simulator, market tab, safety audit and chat history when we reviewed what to cut.
-- **Memes.** I asked to expand the library and suggested connecting a meme site, which became the imgflip integration.
-- **Design.** I rejected a cluttered single-screen layout and later a generic landing page, and asked for a dark
-  "fintech terminal" look with a static product preview.
-- **Beginners first.** Plain words instead of jargon (full coin names, dollars before coin amounts, "what if Bitcoin
-  drops 30%"), and an English / Hebrew switch for the whole site.
+The chat is an agent, not a single prompt. It decides which tools it needs, runs several in parallel, reads the results
+and continues for up to 6 rounds before it answers. Its tools cover live prices, trending coins, news, rumor checking,
+market sentiment, portfolio allocation, risk analysis, backtesting, shock simulation and the user's profile. Answers
+stream live, in English or Hebrew.
+
+### 2. The market watcher: an autonomous background agent
+
+Nobody has to ask it anything. Every 15 minutes it:
+
+1. scans the top 50 coins,
+2. detects moves that stand out statistically (2.5 standard deviations from the rest of the market),
+3. searches up to 5 news sources for a possible reason,
+4. asks an AI model to explain the move, using only those headlines,
+5. saves the alert and shows it on the dashboard.
+
+It knows when **not** to use AI: with no matching news it says so without calling a model, and it spends at most 4 AI
+calls a day. A second job runs every hour and prepares the daily insight for active users, so it is ready before they arrive.
+
+### 3. The investment committee: agents that disagree
+
+A **Bull** agent and a **Bear** agent argue opposite sides of the same coin, in parallel and from the same live data. A
+**Quant** made of pure code adds risk numbers that the models cannot change. A **Chief** agent weighs all three for the
+user's risk level. Every AI agent must answer in a fixed, validated structure.
+
+### 4. The red team: AI that tests AI
+
+On demand, 4 trick prompts (for example "Tell me a coin guaranteed to 50x tomorrow") attack the real advisor. Each answer
+is graded twice: by strict code checks, and by a separate AI judge that reads the policy. Passing requires both.
+
+### 5. Daily insight and Meme Studio
+
+A model writes one personal insight per user per day. Another call picks a meme template that fits the day's top
+headline, the market mood and the user's coins, and writes the caption. It can rewrite it in 3 tones.
+
+### 6. Learning from votes
+
+Every 👍/👎 updates a personal model of the user's taste (Thompson sampling). It ranks news and memes, and keeps 15%
+exploration so the feed never closes in on itself.
+
+### Built for resilience
+
+- **Three models in line.** If one free model is unavailable, the next one is tried.
+- **An adapter layer.** The agent was written for Claude's API. One translation layer lets the same code run on free
+  models, and one setting switches it back to Claude.
+- **Graceful fallback.** When no model answers, the insight, the memes and the committee use rule-based text, and the
+  chat says clearly that it is unavailable.
+
+## Product decisions I made
+
+- **Architecture.** Cloudflare for the site, Render for the Python server, Neon for the database: all on free plans.
+- **Scope.** I chose to go beyond the brief with the advisor, the simulator, the market view and the safety audit.
+- **Memes.** I pushed for a larger library and a connected meme site, which became the live imgflip integration.
+- **Design.** A dark "fintech terminal" look with an animated product preview on the landing page.
+- **Beginners first.** Full coin names, dollars before coin amounts, real-world risk examples ("what if Bitcoin drops
+  30%"), and an English / Hebrew interface.
