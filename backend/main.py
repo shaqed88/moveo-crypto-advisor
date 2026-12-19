@@ -201,7 +201,7 @@ async def news(
     coin: str = Query("ALL", min_length=1, max_length=10, pattern=NEWS_FILTER),
     sentiment: str = Query("ALL", pattern=r"^(ALL|Bullish|Bearish|Neutral)$"),
 ) -> list[NewsArticle]:
-    """Multi-source news (CryptoCompare + 4 RSS feeds), deduplicated, filterable."""
+    """Multi-source news (5 free RSS feeds), deduplicated, filterable."""
     try:
         data = await news_aggregator.get_news(source=source, coin=coin, sentiment_label=sentiment,
                                               category=category, limit=limit)

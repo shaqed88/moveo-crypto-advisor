@@ -262,7 +262,7 @@ async def run(coin: str, profile: dict[str, Any]) -> dict[str, Any]:
         "verdict": {**verdict.model_dump(), "model": chief_model, "disclaimer": DISCLAIMER},
         "news": data["news"][:4],
         "sources": ["CoinGecko /coins/markets", "CoinGecko daily closes (quant)", "Alternative.me Fear & Greed",
-                    "Multi-source news (CryptoCompare / Cointelegraph / CoinDesk / Decrypt / Bitcoin Magazine)"],
+                    "Multi-source news (Cointelegraph / CoinDesk / Decrypt / CryptoPotato / The Defiant)"],
         "generated_at": tools._now_iso(),
         "latency_ms": round((time.monotonic() - started) * 1000),
         "cached": False,

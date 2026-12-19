@@ -216,8 +216,8 @@ TOOLS: list[dict[str, Any]] = [
     ),
     _tool(
         "verify_news_claim",
-        "Fact-check a news claim or rumor against the 5 news feeds at once (CryptoCompare, Cointelegraph, CoinDesk, "
-        "Decrypt, Bitcoin Magazine), deduplicated. Returns status confirmed (2+ independent outlets), mixed "
+        "Fact-check a news claim or rumor against the 5 news feeds at once (Cointelegraph, CoinDesk, Decrypt, "
+        "CryptoPotato, The Defiant), deduplicated. Returns status confirmed (2+ independent outlets), mixed "
         "(1 outlet, or a matching headline denies it) or unverified_rumor (no outlet), the independent source count "
         "and the matching headlines. Pass the claim as a few keywords, e.g. 'SEC approves Solana ETF'.",
         {"query": {"type": "string", "minLength": 3, "maxLength": 300}},

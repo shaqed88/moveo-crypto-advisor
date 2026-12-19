@@ -121,11 +121,10 @@ def test_one_slow_or_broken_feed_does_not_break_the_others(monkeypatch):
 
     monkeypatch.setattr(tools, "_fetch", fetch)
     monkeypatch.setattr(news_aggregator, "SOURCE_TIMEOUT_S", 0.3)
-    monkeypatch.delenv("CRYPTOCOMPARE_API_KEY", raising=False)
     news_aggregator._cache.update(at=0.0, articles=None, sources={})
     data = asyncio.run(news_aggregator.fetch_all(force=True))
     status = data["sources"]
-    assert status["Cointelegraph"]["ok"] and status["Bitcoin Magazine"]["ok"]
+    assert status["Cointelegraph"]["ok"] and status["The Defiant"]["ok"]
     assert not status["CoinDesk"]["ok"] and "Timeout" in status["CoinDesk"]["error"]
     assert not status["Decrypt"]["ok"]
     # Same headline from two outlets, different URLs: kept once

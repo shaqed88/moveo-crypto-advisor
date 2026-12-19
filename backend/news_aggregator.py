@@ -36,8 +36,10 @@ RSS_SOURCES: dict[str, str] = {
     "Cointelegraph": "https://cointelegraph.com/rss",
     "CoinDesk": "https://www.coindesk.com/arc/outboundfeeds/rss/",
     "Decrypt": "https://decrypt.co/feed",
-    "Bitcoin Magazine": "https://bitcoinmagazine.com/.rss/full/",
+    "CryptoPotato": "https://cryptopotato.com/feed/",
+    "The Defiant": "https://thedefiant.io/api/feed",
 }
+MAX_PER_SOURCE = 40  # some feeds carry 100 items; the newest are enough and keep dedup fast
 SOURCE_TIMEOUT_S = 6.0
 NEWS_TTL = 120
 TITLE_SIMILARITY = 0.85  # SequenceMatcher ratio above which two titles are the same story
@@ -156,7 +158,8 @@ def parse_rss(source: str, raw: str) -> list[dict[str, Any]]:
         out.append(normalize(e.get("title", ""), source, e.get("link", ""),
                              e.get("summary", "") or e.get("description", ""),
                              e.get("published_parsed") or e.get("updated_parsed") or e.get("published"), tags))
-    return [a for a in out if a["title"]]
+    out.sort(key=lambda a: a["_ts"], reverse=True)
+    return [a for a in out if a["title"]][:MAX_PER_SOURCE]
 
 
 # Feed-reader headers: some publishers refuse requests that ask for JSON or look like a script
@@ -167,18 +170,6 @@ RSS_HEADERS = {"accept": "application/rss+xml, application/atom+xml, application
 async def _rss(source: str, url: str) -> list[dict[str, Any]]:
     raw = await tools._fetch(url, {}, NEWS_TTL, as_json=False, headers=RSS_HEADERS)
     return await asyncio.to_thread(parse_rss, source, raw)
-
-
-async def _cryptocompare() -> list[dict[str, Any]]:
-    import os
-
-    key = os.getenv("CRYPTOCOMPARE_API_KEY")
-    if not key:
-        return []
-    articles = await tools._news_cryptocompare("ALL", key)
-    return [normalize(a.title, a.source, a.url, a.summary,
-                      datetime.strptime(a.published_at, "%Y-%m-%d %H:%M UTC").replace(tzinfo=timezone.utc),
-                      a.categories) for a in articles]
 
 
 async def _guarded(name: str, coro) -> tuple[str, list[dict[str, Any]] | None, str | None]:
@@ -197,14 +188,10 @@ async def fetch_all(force: bool = False) -> dict[str, Any]:
     async with _lock:
         if not force and _cache["articles"] is not None and time.monotonic() - _cache["at"] < NEWS_TTL:
             return {"articles": _cache["articles"], "sources": _cache["sources"], "cached": True}
-        jobs = [_guarded("CryptoCompare", _cryptocompare())]
-        jobs += [_guarded(name, _rss(name, url)) for name, url in RSS_SOURCES.items()]
+        jobs = [_guarded(name, _rss(name, url)) for name, url in RSS_SOURCES.items()]
         results = await asyncio.gather(*jobs)
         merged, status = [], {}
         for name, items, error in results:
-            if name == "CryptoCompare" and items == [] and error is None:
-                status[name] = {"ok": False, "count": 0, "error": "no CRYPTOCOMPARE_API_KEY (optional)"}
-                continue
             status[name] = {"ok": error is None, "count": len(items or []), "error": error}
             merged += items or []
         articles = deduplicate(merged)
@@ -215,7 +202,7 @@ async def fetch_all(force: bool = False) -> dict[str, Any]:
 
 
 def source_family(source: str) -> str:
-    """CryptoCompare articles carry the original outlet's name ("CoinDesk"); filters use the family."""
+    """Map a longer outlet name ("CoinDesk Markets") to its feed, so filters match both."""
     s = source.lower()
     for name in RSS_SOURCES:
         if name.lower() in s:

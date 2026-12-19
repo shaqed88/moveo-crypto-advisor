@@ -1,6 +1,6 @@
 """Daily Dashboard: the 4 personalized sections and the feedback loop.
 
-  Market News      - live news (CryptoCompare key or Cointelegraph + Decrypt RSS),
+  Market News      - live news (5 free RSS feeds),
                      ranked by the user's assets, static fallback if every feed is down
   Coin Prices      - CoinGecko /coins/markets for the user's assets (+ 7-day sparkline)
   AI Insight       - one short insight per user per day from a FREE model on OpenRouter,

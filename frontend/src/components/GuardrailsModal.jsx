@@ -10,7 +10,9 @@ const PROVIDER_NAMES = {
   "api.alternative.me": "alternative.me (Fear & Greed)",
   "cointelegraph.com": "Cointelegraph (news RSS)",
   "decrypt.co": "Decrypt (news RSS)",
-  "min-api.cryptocompare.com": "CryptoCompare (news)",
+  "www.coindesk.com": "CoinDesk (news RSS)",
+  "cryptopotato.com": "CryptoPotato (news RSS)",
+  "thedefiant.io": "The Defiant (news RSS)",
 };
 
 function Status({ p }) {

@@ -79,7 +79,7 @@ function FearGreedGauge({ fg, onAsk }) {
   );
 }
 
-const NEWS_SOURCES = ["ALL", "CoinDesk", "Cointelegraph", "Decrypt", "Bitcoin Magazine", "CryptoCompare"];
+const NEWS_SOURCES = ["ALL", "CoinDesk", "Cointelegraph", "Decrypt", "CryptoPotato", "The Defiant"];
 const SENTIMENTS = [
   { id: "ALL", label: "Any mood", on: "bg-white/10 text-white" },
   { id: "Bullish", label: "Bullish", on: "bg-up/15 text-up" },

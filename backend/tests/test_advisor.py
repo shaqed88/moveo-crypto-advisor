@@ -67,11 +67,6 @@ class MockAPI:
         if request.url.host == "api.alternative.me":
             return httpx.Response(200, json={"data": [{"value": "27", "value_classification": "Fear",
                                                       "timestamp": "1797379200"}]})
-        if request.url.host == "min-api.cryptocompare.com":
-            return httpx.Response(200, json={"Type": 100, "Data": [{
-                "title": "ETH upgrade date set", "source": "coindesk", "source_info": {"name": "CoinDesk"},
-                "published_on": 1797379200, "body": "Details. " * 60, "url": "https://ex.com/eth",
-                "categories": "ETH|Blockchain"}]})
         if request.url.host in ("cointelegraph.com", "decrypt.co"):
             return httpx.Response(200, content=RSS.encode())
         return httpx.Response(404)
@@ -89,7 +84,6 @@ def api(monkeypatch):
         return None
 
     monkeypatch.setattr(tools, "_sleep", no_sleep)
-    monkeypatch.delenv("CRYPTOCOMPARE_API_KEY", raising=False)
     return mock
 
 
@@ -170,16 +164,6 @@ def test_news_topic_filter_and_limit(api):
     _, latest = run(tools.get_crypto_news("ALL", 2))
     assert len(latest) == 2
     assert latest[0].published_at >= latest[1].published_at  # newest first
-
-
-def test_news_uses_cryptocompare_with_category_when_key_set(api, monkeypatch):
-    monkeypatch.setenv("CRYPTOCOMPARE_API_KEY", "test-key")
-    payload, articles = run(tools.get_crypto_news("ETH", 5))
-    req = next(r for r in api.calls if r.url.host == "min-api.cryptocompare.com")
-    assert req.url.params["categories"] == "ETH"
-    assert req.headers["authorization"] == "Apikey test-key"
-    assert articles[0].source == "CoinDesk" and len(articles[0].summary) <= 250
-    assert payload["source"] == "CryptoCompare News API"
 
 
 def test_news_is_cached_for_120s(api, clock):

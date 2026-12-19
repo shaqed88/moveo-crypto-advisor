@@ -37,8 +37,7 @@ from schemas import AllocationLine, CoinSnapshot, DcaLine, DcaPlan, FearGreed, N
 
 COINGECKO_BASE = "https://api.coingecko.com/api/v3"
 FEAR_GREED_URL = "https://api.alternative.me/fng/"
-CRYPTOCOMPARE_NEWS_URL = "https://min-api.cryptocompare.com/data/v2/news/"
-RSS_FEEDS = {  # keyless fallback when no CryptoCompare key is configured
+RSS_FEEDS = {  # quick news lookups in the chat; news_aggregator.py reads all 5 feeds
     "Cointelegraph": "https://cointelegraph.com/rss",
     "Decrypt": "https://decrypt.co/feed",
 }
@@ -423,7 +422,7 @@ async def get_fear_greed() -> FearGreed:
 
 
 # ---------------------------------------------------------------------------
-# News: CryptoCompare when a key is configured, free RSS feeds otherwise
+# News: free RSS feeds, no key needed
 # ---------------------------------------------------------------------------
 # Keywords used to match an article to a category (title, summary, tags).
 CATEGORY_KEYWORDS: dict[str, list[str]] = {
@@ -434,7 +433,6 @@ CATEGORY_KEYWORDS: dict[str, list[str]] = {
     "DEFI": ["defi", "decentralized finance", "lending", "dex", "liquidity"],
     "REGULATION": ["regulat", "sec", "law", "bill", "compliance", "lawmaker", "court", "ban"],
 }
-CRYPTOCOMPARE_CATEGORY = {"DEFI": "DeFi", "REGULATION": "Regulation"}  # their spelling
 
 
 def _clean(text: str | None, limit: int = 250) -> str:
@@ -447,27 +445,6 @@ def _matches(category: str, *texts: str) -> bool:
     words = CATEGORY_KEYWORDS.get(category, [category.lower()])
     blob = " ".join(texts).lower()
     return any(re.search(rf"\b{re.escape(w)}", blob) for w in words)
-
-
-async def _news_cryptocompare(category: str, key: str) -> list[NewsArticle]:
-    params: dict[str, Any] = {"lang": "EN"}
-    if category != "ALL":
-        params["categories"] = CRYPTOCOMPARE_CATEGORY.get(category, category)
-    data = await _fetch(CRYPTOCOMPARE_NEWS_URL, params, NEWS_TTL, headers={"authorization": f"Apikey {key}"})
-    rows = data.get("Data")
-    if not isinstance(rows, list):
-        raise MarketDataError(f"CryptoCompare error: {data.get('Message') or 'bad response'}")
-    return [
-        NewsArticle(
-            title=_clean(r.get("title"), 200),
-            source=(r.get("source_info") or {}).get("name") or r.get("source") or "CryptoCompare",
-            published_at=datetime.fromtimestamp(int(r.get("published_on", 0)), timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-            summary=_clean(r.get("body")),
-            url=r.get("url") or "",
-            categories=r.get("categories") or "",
-        )
-        for r in rows
-    ]
 
 
 async def _news_rss(category: str) -> list[NewsArticle]:
@@ -504,14 +481,9 @@ async def _news_rss(category: str) -> list[NewsArticle]:
 
 async def get_crypto_news(category: str = "ALL", limit: int = 5) -> tuple[dict[str, Any], list[NewsArticle]]:
     category = (category or "ALL").strip().upper()
-    key = os.getenv("CRYPTOCOMPARE_API_KEY")
-    if key:
-        articles, source = await _news_cryptocompare(category, key), "CryptoCompare News API"
-    else:
-        articles, source = await _news_rss(category), "Cointelegraph + Decrypt RSS"
-    articles = articles[:limit]
+    articles = (await _news_rss(category))[:limit]
     payload: dict[str, Any] = {
-        "source": source,
+        "source": "Cointelegraph + Decrypt RSS",
         "fetched_at": _now_iso(),
         "category": category,
         "articles": [a.model_dump(exclude={"categories"}) for a in articles],
