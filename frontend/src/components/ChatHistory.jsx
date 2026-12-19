@@ -40,10 +40,10 @@ export default function ChatHistory({ open, sessions, activeId, onSelect, onNew,
         </div>
 
         <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-          {sessions.length === 0 && <p className="px-3 py-6 text-center text-xs text-slate-600">{t("No saved chats yet.")}</p>}
+          {sessions.length === 0 && <p className="px-3 py-6 text-center text-xs text-slate-500">{t("No saved chats yet.")}</p>}
           {groups.map((g) => (
             <div key={g.label} className="mt-3 first:mt-0">
-              <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">{g.label}</div>
+              <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">{g.label}</div>
               {g.items.map((s) => (
                 <div
                   key={s.id}
@@ -66,7 +66,7 @@ export default function ChatHistory({ open, sessions, activeId, onSelect, onNew,
                     onClick={() => onDelete(s.id)}
                     disabled={disabled}
                     aria-label={t("Delete chat: {title}", { title: s.title })}
-                    className="me-1 rounded-md p-1.5 text-slate-600 opacity-0 transition group-hover:opacity-100 hover:bg-down/15 hover:text-red-300 focus:opacity-100"
+                    className="me-1 rounded-md p-1.5 text-slate-500 opacity-0 transition group-hover:opacity-100 hover:bg-down/15 hover:text-red-300 focus:opacity-100"
                   >
                     <Icon name="trash" className="h-3.5 w-3.5" />
                   </button>

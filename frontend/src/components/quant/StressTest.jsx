@@ -122,7 +122,7 @@ export default function StressTest({ stress }) {
           <p className="mt-3 text-xs text-slate-500">{t("Pick a scenario to see the exact dollar impact on each holding.")}</p>
         )}
       </div>
-      <p className="mt-2 text-[10px] text-slate-600">{t(stress.note)}</p>
+      <p className="mt-2 text-[10px] text-slate-500">{t(stress.note)}</p>
     </div>
   );
 }

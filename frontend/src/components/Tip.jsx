@@ -12,7 +12,7 @@ export default function Tip({ label, children, className = "" }) {
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onClick={() => setOpen((o) => !o)}
-        className="grid h-4 w-4 place-items-center rounded-full border border-line-strong font-serif text-[10px] font-bold italic text-slate-400 hover:text-white"
+        className="relative grid h-4 w-4 place-items-center rounded-full border border-line-strong before:absolute before:-inset-1.5 font-serif text-[10px] font-bold italic text-slate-400 hover:text-white"
       >
         i
       </button>

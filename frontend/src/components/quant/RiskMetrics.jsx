@@ -13,7 +13,7 @@ export function InfoTip({ title, children }) {
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onClick={() => setOpen((o) => !o)}
-        className="grid h-4 w-4 place-items-center rounded-full border border-line-strong text-[9px] font-bold text-slate-400 hover:text-white"
+        className="relative grid h-4 w-4 place-items-center rounded-full border border-line-strong before:absolute before:-inset-1.5 text-[9px] font-bold text-slate-400 hover:text-white"
       >
         ?
       </button>
@@ -166,7 +166,7 @@ export function RiskWidget({ risk }) {
       <div className="mt-2.5">
         <Diversification risk={risk} />
       </div>
-      <p className="mt-2 text-[10px] text-slate-600">
+      <p className="mt-2 text-[10px] text-slate-500">
         {risk.start_date} → {risk.end_date} · {risk.source} · {t("past performance does not predict the future")}
       </p>
     </div>

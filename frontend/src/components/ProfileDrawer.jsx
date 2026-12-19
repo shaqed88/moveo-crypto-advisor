@@ -90,7 +90,7 @@ export default function ProfileDrawer({ open, username, profile, preferences, mo
                   key={m.value}
                   onClick={() => setDraftMode(m.value)}
                   className={`rounded-lg px-3 py-2 text-start transition ${
-                    draftMode === m.value ? "bg-accent-2 text-white" : "text-slate-400 hover:text-slate-200"
+                    draftMode === m.value ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-200"
                   }`}
                 >
                   <span className="block text-sm font-semibold">{t(m.label)}</span>

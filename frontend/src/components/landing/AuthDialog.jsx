@@ -8,7 +8,7 @@ function Field({ label, ...props }) {
       <span className="mb-1.5 block text-xs font-medium text-slate-400">{label}</span>
       <input
         {...props}
-        className="w-full rounded-lg border border-line-strong bg-obsidian px-3.5 py-2.5 text-[15px] text-white transition-colors placeholder:text-slate-600 focus:border-accent focus:outline-none"
+        className="w-full rounded-lg border border-line-strong bg-obsidian px-3.5 py-2.5 text-[15px] text-white transition-colors placeholder:text-slate-500 focus:border-accent focus:outline-none"
       />
     </label>
   );

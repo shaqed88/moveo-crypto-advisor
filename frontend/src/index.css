@@ -69,7 +69,7 @@ body {
   @apply rounded bg-surface-2 px-1 py-0.5 font-mono text-[13px];
 }
 .prose-chat blockquote {
-  @apply border-s-2 border-line-strong ps-3 text-[13px] text-slate-500;
+  @apply rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-slate-400;
 }
 .prose-chat blockquote em {
   @apply not-italic;

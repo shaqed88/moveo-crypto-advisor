@@ -362,7 +362,7 @@ export default function DashboardView({ user, onAsk, onOpenMarket }) {
                   <p className="font-mono text-sm text-white">{formatUsd(c.price_usd)}</p>
                   <p className="font-mono text-[11px]">
                     <span className={changeClass(c.change_24h_pct)}>{formatPct(c.change_24h_pct)}</span>
-                    <span className="text-slate-600"> {t("24h")}</span>
+                    <span className="text-slate-500"> {t("24h")}</span>
                   </p>
                 </div>
               </li>

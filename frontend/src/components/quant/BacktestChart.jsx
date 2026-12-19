@@ -5,7 +5,7 @@ import { formatMoney } from "../../format";
 const SERIES = [
   { key: "lump_sum_value", name: "All at once (day 1)", color: "#22d3ee" },
   { key: "dca_value", name: "Monthly (incl. cash not yet invested)", color: "#818cf8" },
-  { key: "total_invested", name: "Invested so far (monthly)", color: "#64748b", dashed: true },
+  { key: "total_invested", name: "Invested so far (monthly)", color: "#94a3b8", dashed: true },
 ];
 
 const shortDate = (d) => new Date(d + "T00:00:00Z").toLocaleDateString(locale(), { month: "short", day: "numeric", timeZone: "UTC" });
@@ -59,8 +59,8 @@ export default function BacktestChart({ backtest: bt, height = 260 }) {
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={bt.points} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
             <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
-            <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={40} />
-            <YAxis domain={["auto", "auto"]} tickFormatter={axisUsd} tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false} width={44} />
+            <XAxis dataKey="date" tickFormatter={shortDate} tick={{ fill: "#94a3b8", fontSize: 10 }} axisLine={false} tickLine={false} minTickGap={40} />
+            <YAxis domain={["auto", "auto"]} tickFormatter={axisUsd} tick={{ fill: "#94a3b8", fontSize: 10 }} axisLine={false} tickLine={false} width={44} />
             <Tooltip content={<TipBox />} cursor={{ stroke: "rgba(255,255,255,0.2)" }} />
             <Legend iconType="plainline" wrapperStyle={{ fontSize: 11, color: "#94a3b8", paddingTop: 6 }} />
             {SERIES.map((s) => (
@@ -79,7 +79,7 @@ export default function BacktestChart({ backtest: bt, height = 260 }) {
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <p className="mt-1 text-[10px] text-slate-600">
+      <p className="mt-1 text-[10px] text-slate-500">
         {bt.start_date} → {bt.end_date} · {t(bt.frequency === "monthly" ? "monthly buys" : "buys every 2 weeks")} · {t(bt.note)}
       </p>
     </div>

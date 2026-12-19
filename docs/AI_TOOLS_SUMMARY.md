@@ -19,6 +19,7 @@ Claude Code was the engineer and wrote the code.
 | **MCP: diagrams** | Visualizer server | Drew the system architecture inside the conversation |
 | **Skill: `claude-api`** | Expert reference loaded on demand | Guided the design of the agent loop: streaming, tool use and structured output |
 | **Skill: `eli5`** | Teaching plugin | Walked me through every layer of the system in plain Hebrew, so I can explain each decision |
+| **Skill: `impeccable`** | Design quality skill | Audited the interface before submission for generic "AI-made" patterns, text contrast and tap-target size. Its findings led to more readable text and larger touch areas |
 | **Hooks** | Claude Code's `PostToolUse` and `SessionStart` | Automatic reminders at key moments: check the change in the browser after editing a file, and pick up the open task list when a long session continues |
 | **Memory** | Persistent project memory | Carried decisions, architecture and my rules across days of work |
 
@@ -36,8 +37,24 @@ Claude Code was the engineer and wrote the code.
 - **The AI explains, the code calculates.** Prices, allocations and risk numbers come from live data and Python.
 - **Secrets stay out of the code.** Keys live in the hosting environment, never in the repository.
 - **Extend, don't break.** New features must keep the login, the API and the existing tests working.
+- **AI only where it adds value.** If a rule or a calculation can answer, no model is called.
 
 ## Part 2: AI that runs inside the product
+
+### Connected to the live world
+
+The agents work on real data. The backend connects to these services through their APIs and feeds:
+
+| Connection | Services | What it feeds |
+|---|---|---|
+| **News sites** | Cointelegraph, CoinDesk, Decrypt and Bitcoin Magazine (RSS), with optional CryptoCompare | News feed, rumor checker, committee, market watcher, memes |
+| **Meme site** | imgflip, today's 100 most popular templates, filtered for suitability | Meme Studio, next to our own library of 40 AI templates |
+| **Market data** | CoinGecko | Live prices, charts, price history for every risk calculation |
+| **Market mood** | Alternative.me Fear & Greed Index | Daily insight, committee, meme choice |
+| **AI models** | OpenRouter: GLM, Gemma and Nemotron (free) | Every AI feature in the app |
+
+News sources are read in parallel, duplicates are merged, and each headline is tagged Bullish, Bearish or Neutral. If one
+source is down, the others keep working.
 
 ### 1. The advisor: an agent with 11 tools
 
@@ -87,12 +104,3 @@ exploration so the feed never closes in on itself.
   models, and one setting switches it back to Claude.
 - **Graceful fallback.** When no model answers, the insight, the memes and the committee use rule-based text, and the
   chat says clearly that it is unavailable.
-
-## Product decisions I made
-
-- **Architecture.** Cloudflare for the site, Render for the Python server, Neon for the database: all on free plans.
-- **Scope.** I chose to go beyond the brief with the advisor, the simulator, the market view and the safety audit.
-- **Memes.** I pushed for a larger library and a connected meme site, which became the live imgflip integration.
-- **Design.** A dark "fintech terminal" look with an animated product preview on the landing page.
-- **Beginners first.** Full coin names, dollars before coin amounts, real-world risk examples ("what if Bitcoin drops
-  30%"), and an English / Hebrew interface.

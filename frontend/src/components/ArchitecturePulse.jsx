@@ -42,7 +42,7 @@ function Node({ c, linked = false }) {
         </span>
       </div>
       <p className="mt-2 font-mono text-lg leading-6 text-white">
-        {c.latency_ms != null ? <>{c.latency_ms}<span className="ms-1 text-[11px] text-slate-500">ms</span></> : <span className="text-slate-600">no timing</span>}
+        {c.latency_ms != null ? <>{c.latency_ms}<span className="ms-1 text-[11px] text-slate-500">ms</span></> : <span className="text-slate-500">no timing</span>}
       </p>
       <p className="mt-1.5 truncate font-mono text-[11px] text-slate-400">
         {row ? <><span className="text-slate-500">{row[0]}</span> {row[1]}</> : c.detail}

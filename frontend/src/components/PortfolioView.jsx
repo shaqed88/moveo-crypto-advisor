@@ -290,7 +290,7 @@ export default function PortfolioView({ defaultRisk, onAnalyze }) {
                       <button
                         onClick={() => remove(p.id)}
                         aria-label={t("Delete {name}", { name: p.name })}
-                        className="rounded-md p-1.5 text-slate-600 hover:bg-down/15 hover:text-red-300"
+                        className="rounded-md p-1.5 text-slate-500 hover:bg-down/15 hover:text-red-300"
                       >
                         <Icon name="trash" className="h-3.5 w-3.5" />
                       </button>
