@@ -9,11 +9,11 @@ set the rules, checked every result in a real browser, and steered the next roun
 |---|---|---|
 | **Coding agent** | **Claude Code** (desktop app, Claude Opus 5.5) | Wrote the backend, frontend and 153 tests, debugged, deployed, and drafted these documents |
 | **Spec writing** | **Gemini** | Turned my ideas into detailed written specs that I handed to Claude Code |
-| **MCP: browser** | Claude Code's built-in browser (MCP server) | The agent opened the real app, clicked through it, read the page, the console and network errors, switched to phone size, and took screenshots. About 870 browser actions over the project, on the local build and on the live site |
+| **MCP: browser** | Claude Code's built-in browser (MCP server) | The agent opened the real app, clicked through it, read the page, the console and network errors, switched to phone size, and took screenshots. More than 400 browser tool calls over the project, on the local build and on the live site |
 | **MCP: diagrams** | Visualizer (MCP server) | Inline diagrams that explained the architecture to me, so I can explain it myself |
 | **Skills** | `claude-api` | Anthropic's reference for the Claude API: streaming, tool use and structured output, used to build the agent loop correctly |
 | | `eli5` (installed plugin) | Explains how each part works in simple Hebrew with everyday analogies. I used it to learn the whole system |
-| **Hooks** | Claude Code `PostToolUse` and `SessionStart` hooks | After every file write, a hook told the agent to check the change in the browser before moving on. After a long session was summarized, a hook restored the open task list, so no step was lost |
+| **Hooks** | Claude Code `PostToolUse` and `SessionStart` hooks | While the app was running, a built-in hook reminded the agent after file writes to check the change in the browser. After a long session was summarized, a hook restored the open task list, so no step was lost |
 | **Memory** | Claude Code persistent memory | Project facts and my rules (free only, never print secrets, reply in Hebrew) carried over between sessions |
 | **In the product** | Free models on OpenRouter | The AI inside the app (chat, insight, memes, committee). Not a development tool |
 
@@ -32,10 +32,11 @@ Every feature went through the same loop:
 
 - **Everything free.** I moved all AI features from a paid Claude model to free OpenRouter models, and accepted the
   limit of 50 requests a day instead of keeping a paid backup.
-- **Secrets stay secret.** The agent never sees or prints API keys or the database password. I paste them straight into
-  Render and Neon. Reviewers get a read-only database user.
-- **The AI explains, the code calculates.** No number in the app comes from a model.
-- **Nothing ships unchecked.** A change is done only after it was seen working in the browser.
+- **Secrets stay secret.** API keys and the database password must never be printed or committed. I pasted the
+  production ones straight into Render. Reviewers get a read-only database user.
+- **The AI explains, the code calculates.** Prices, allocations and risk numbers come from live data and Python code,
+  never from a model.
+- **Nothing ships unchecked.** A visible change has to be checked in a running browser, not only by tests.
 
 ## Decisions I made
 
