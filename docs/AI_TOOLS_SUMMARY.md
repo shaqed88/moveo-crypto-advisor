@@ -13,13 +13,14 @@ Claude Code was the engineer and wrote the code.
 
 | Layer | Tool | What it did |
 |---|---|---|
-| **Coding agent** | **Claude Code** (Claude Opus 5.5) | Built the React frontend, the FastAPI backend, the database layer and 153 automated tests, and drafted the documentation |
+| **Coding agent** | **Claude Code** (Claude Opus 5.5) | Built the React frontend, the FastAPI backend, the database layer and 165 automated tests, and drafted the documentation |
 | **Spec partner** | **Gemini** | Turned my ideas into detailed written specs, which became the instructions for Claude Code |
 | **MCP: browser** | Built-in browser server | Gave the agent eyes and hands: it opened the app, clicked, typed, read the page, the console and the network traffic, and took screenshots. More than 400 browser tool calls, on the local build and the live site, in desktop and phone sizes |
 | **MCP: diagrams** | Visualizer server | Drew the system architecture inside the conversation |
 | **Skill: `claude-api`** | Expert reference loaded on demand | Guided the design of the agent loop: streaming, tool use and structured output |
 | **Skill: `eli5`** | Teaching plugin | Walked me through every layer of the system in plain Hebrew, so I can explain each decision |
 | **Skill: `impeccable`** | Design quality skill | Audited the interface before submission for generic "AI-made" patterns, text contrast and tap-target size. Its findings led to more readable text and larger touch areas |
+| **Skill: `code-review`** | Bug-hunting skill | Read the whole backend looking for real failure cases. What it found became code changes and the edge-case tests |
 | **Hooks** | Claude Code's `PostToolUse` and `SessionStart` | Automatic reminders at key moments: check the change in the browser after editing a file, and pick up the open task list when a long session continues |
 | **Memory** | Persistent project memory | Carried decisions, architecture and my rules across days of work |
 
@@ -47,7 +48,7 @@ The agents work on real data. The backend connects to these services through the
 
 | Connection | Services | What it feeds |
 |---|---|---|
-| **News sites** | Cointelegraph, CoinDesk, Decrypt and Bitcoin Magazine (RSS), with optional CryptoCompare | News feed, rumor checker, committee, market watcher, memes |
+| **News sites** | Cointelegraph, CoinDesk, Decrypt, CryptoPotato and The Defiant (RSS) | News feed, rumor checker, committee, market watcher, memes |
 | **Meme site** | imgflip, today's 100 most popular templates, filtered for suitability | Meme Studio, next to our own library of 40 AI templates |
 | **Market data** | CoinGecko | Live prices, charts, price history for every risk calculation |
 | **Market mood** | Alternative.me Fear & Greed Index | Daily insight, committee, meme choice |
@@ -97,10 +98,18 @@ headline, the market mood and the user's coins, and writes the caption. It can r
 Every 👍/👎 updates a personal model of the user's taste (Thompson sampling). It ranks news and memes, and keeps 15%
 exploration so the feed never closes in on itself.
 
-### Built for resilience
+### When things go wrong: AI edge cases
 
-- **Three models in line.** If one free model is unavailable, the next one is tried.
-- **An adapter layer.** The agent was written for Claude's API. One translation layer lets the same code run on free
-  models, and one setting switches it back to Claude.
-- **Graceful fallback.** When no model answers, the insight, the memes and the committee use rule-based text, and the
-  chat says clearly that it is unavailable.
+| What can happen | What the app does |
+|---|---|
+| The free quota is used up, or a model is down | Tries the next of 3 free models. If none answers, the insight, memes and committee use rule-based text, and the chat says clearly that it is unavailable |
+| The model returns an empty or broken answer | Asks again, up to 2 more times, then shows a clear error. An empty answer is never saved |
+| The model calls a tool with invalid input | The error goes back to the model, so it can correct itself |
+| Live prices are missing | The advisor is told that the data is unavailable and is instructed never to guess a number |
+| The user asks for a "guaranteed" coin | The advisor is instructed to refuse, explain the risk and offer a safer alternative. The red team tests exactly this |
+| A rumor is checked and headlines say the opposite | Opposite headlines (for example "approves" against "rejects") do not count as confirmation |
+| A coin moves and no news explains it | The market watcher says so, without calling a model |
+| The user closes the page in the middle of an answer | The unfinished turn is removed, so the next question starts from a clean history |
+
+One adapter layer translates between Claude's API format and the free models, so a single setting switches the
+agent between them.

@@ -26,7 +26,7 @@ enforced in the prompt and in code, and a **live red-team evaluator** proves it 
 |---|---|
 | Sign up with email, name, password; JWT login | `POST /api/auth/register` `{name, email, password}`, bcrypt hash, HS256 JWT · `AuthLandingView.jsx` |
 | Onboarding after first login, saved in the DB | `ProfileSetup.jsx` step 1: assets (multi), investor type (HODLer / Day / Swing / NFT), content types (multi) → `users.interested_assets`, `investor_type`, `content_types` |
-| Market News (CryptoPanic or static fallback) | Live news (Cointelegraph, CoinDesk, Decrypt and Bitcoin Magazine RSS, plus CryptoCompare with a key), **the user's coins first**; a static fallback list when every feed is down |
+| Market News (CryptoPanic or static fallback) | Live news (Cointelegraph, CoinDesk, Decrypt, CryptoPotato and The Defiant RSS), **the user's coins first**; a static fallback list when every feed is down |
 | Coin Prices (CoinGecko) | `/coins/markets` for the user's assets, with 7-day sparklines when "Charts" was chosen |
 | AI Insight of the Day (free LLM) | **OpenRouter free model** → rule-based (optional paid Claude backup, off). Generated **once per user per day** and stored in `daily_insights` |
 | Fun Crypto Meme | `backend/memes.json`: templates + our captions, weighted toward the user's assets and investor type, never repeats on refresh, never one the user voted down |
@@ -84,7 +84,7 @@ http://localhost:8000.
 
 ```bash
 cd backend
-python -m pytest -q                        # 153 offline tests, no network, no API key, under a minute
+python -m pytest -q                        # 165 offline tests, no network, no API key, under a minute
 ```
 
 ```powershell
@@ -103,6 +103,7 @@ $env:RUN_LIVE_TESTS=1; python -m pytest -q -m live   # 3 behavioral tests on the
 | `tests/test_agent.py` | The agent loop: tool round-trips, parallel tool results in one message, invalid arguments returned to the model, API failure rolls back the turn |
 | `tests/test_free_llm.py` | The free-model adapter: Anthropic-style tool calls and results translated to OpenRouter and back, stop reasons, bad JSON, structured output validated, a streamed answer rebuilt, a clear message when the daily quota is used up, the paid backup off by default |
 | `tests/test_engines.py` | **The intelligence layer:** bandit updates and their exact undo, `rebuild == online`, ranking learns BTC over DOGE yet still explores; news dedup by URL and near-identical title, sentiment with negation, a hung feed and a broken feed don't stop the others, filters; meme library tags, Extreme Fear prefers fear memes with a `match_reason`, `exclude_ids` never repeats until exhausted, downvotes never return; committee schema with models down (labelled rule fallbacks, NFA, cache) and with structured LLM output; Z-score math, outliers and volume spikes flagged, quiet markets and stablecoins not; endpoints for affinity, memes, anomalies and the committee |
+| `tests/test_hardening.py` | **Edge cases:** login pause after repeated wrong passwords, a closed page mid-answer, empty model replies, an unreachable AI provider, the background AI budget, an HTML page instead of price data, stale-price age limit, news outage, headlines that contradict a claim |
 
 Tests use a temporary SQLite database (`tests/conftest.py`), so they never touch your real data.
 
@@ -123,7 +124,7 @@ Tests use a temporary SQLite database (`tests/conftest.py`), so they never touch
 | `recommender.py` | **Online feedback learning**: a per-user Beta-Bernoulli bandit over sections, coins and topics, updated on every vote, ranking by Thompson sampling with 15% exploration |
 | `committee.py` | **Bull vs Bear vs Quant committee**: two LLM agents (structured output) argue one coin, a deterministic quant agent measures its risk, a Chief Synthesizer writes a verdict for the user's profile |
 | `worker.py` | **APScheduler** jobs in the web process: a Z-score anomaly scan of the top 50 coins every 15 min, insights pre-computed hourly |
-| `news_aggregator.py` | **5 news sources** in parallel (CryptoCompare + Cointelegraph, CoinDesk, Decrypt, Bitcoin Magazine RSS via feedparser), normalized, deduplicated, sentiment-tagged, cached |
+| `news_aggregator.py` | **5 news sources** in parallel (Cointelegraph, CoinDesk, Decrypt, CryptoPotato, The Defiant RSS via feedparser), normalized, deduplicated, sentiment-tagged, cached |
 | `meme_service.py` | Meme matching by investor type, live Fear & Greed mood, coins and learned likes; `match_reason`; never repeats in a session |
 | `main.py` | Routes, chat persistence, system stats |
 
@@ -328,6 +329,21 @@ Guardrails are layered. The prompt asks for good behavior, and the code guarante
 | **8. Model-side safety** | Server-side refusal fallback on models that support it | `agent._model_specific_params` |
 | **9. Continuous verification** | The live red-team audit re-checks the policies against the real model on demand | `redteam.py` |
 
+## Edge cases
+
+The AI-related cases are in [how I used AI tools](docs/AI_TOOLS_SUMMARY.md). The rest:
+
+| Case | What happens |
+|---|---|
+| CoinGecko is down or rate-limits us | Retry, then the last known price with its real fetch time, for up to 6 hours. After that: "unavailable" |
+| A provider sends an HTML page instead of data | Treated as a failed request, so the last known value is used |
+| One news site is down | The other four continue. If all are down, the dashboard shows a static list |
+| A coin has no market price | The committee returns a clear message instead of an analysis |
+| 8 wrong passwords for one account in 5 minutes | Sign-in for that account pauses for a few minutes (429). The public demo account is exempt |
+| Wrong user or wrong password | The same error, so nobody can learn which accounts exist |
+| A user asks for someone else's chat or portfolio | 404 |
+| The server restarts | Chats, votes, insights and alerts are in the database, so nothing is lost |
+
 ## Design decisions
 
 | Decision | Why |
@@ -341,7 +357,7 @@ Guardrails are layered. The prompt asks for good behavior, and the code guarante
 | **Tool steps and attachments stored as JSON** | Reloading a thread re-renders the same pills, allocation card and sources, not just the text |
 | **Language detected in code** | A small model sometimes answered in Hebrew but suggested follow-ups in English. A deterministic hint fixed it |
 | **Free OpenRouter models** (env `FREE_MODELS`) | The brief asks for free-tier AI. The price is a limit of 50 requests a day. `LLM_PROVIDER=claude` switches to Claude with no code change |
-| **News: CryptoCompare if keyed, RSS otherwise** | CryptoCompare now requires a key. The free RSS fallback keeps the same data shape |
+| **News from 5 RSS feeds** | Free and needs no key, so the app never depends on a paid news API |
 | **Static system prompt; context per message** | Prompt caching is a prefix match, so changing data (profile, mode, language) stays out of the system prompt |
 | **Quant math in its own pure module** | No I/O means it is fully testable against hand-computed values, and the REST endpoints and the Claude tools share one implementation |
 | **Buy-and-hold, log returns, 365-day year** | Matches what an investor actually holds. Log returns add up over time. Crypto never closes |
