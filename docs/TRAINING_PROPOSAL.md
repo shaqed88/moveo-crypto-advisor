@@ -33,7 +33,7 @@ vote, but it learns each user separately and cannot transfer what it learned bet
 1. **Export nightly** into a training table with pseudonymous user ids: one row per impression, joined with its vote if there is one.
 2. **Split by time:** train on older weeks and test on the newest, so the model never sees the future.
 3. **Start with a simple shared model,** such as logistic regression or gradient-boosted trees, predicting the chance
-   of a thumbs up from user features × item features. It must beat the current learner to be worth deploying.
+   of a thumbs up from user features and item features. It must beat the current learner to be worth deploying.
 4. **Keep the current learner on top** for personal taste, and for new users start from the average of users with the same quiz answers.
 
 ## 4. Improving the AI text
