@@ -395,6 +395,9 @@ async def _run_tool(session: Session, name: str, args: Any) -> ToolOutcome:
 
         if name == "verify_news_claim":
             p = VerifyClaimInput.model_validate(args)
+            if not news_aggregator.key_terms(p.query):  # e.g. Hebrew: the feeds are in English
+                return _error("Needs English keywords", "no searchable words",
+                              instruction="Call again with the claim translated to a few English keywords.")
             result = await news_aggregator.verify_claim(p.query)
             n = result["independent_sources_count"]
             label = {"confirmed": "Confirmed", "mixed": "Mixed evidence", "unverified_rumor": "Unverified rumor"}[result["status"]]
@@ -588,6 +591,7 @@ async def run_turn(session: Session, user_text: str, mode: AdvisorMode = "beginn
     history_len_before = len(session.messages)
     session.messages.append(_user_turn(session, user_text, mode))
     json_retries = 0
+    finished = False
     turn_text = ""
     allocation_given = False
     followups: list[str] = []
@@ -621,6 +625,8 @@ async def run_turn(session: Session, user_text: str, mode: AdvisorMode = "beginn
                             turn_text += visible
                             yield {"type": "text", "text": visible}
                     response = await stream.get_final_message()
+                if not response.content and response.stop_reason != "refusal":
+                    raise ValueError("the model returned an empty answer")  # retried below, like bad JSON
                 rest, found = filt.finish()
                 if rest:
                     turn_text += rest
@@ -640,7 +646,7 @@ async def run_turn(session: Session, user_text: str, mode: AdvisorMode = "beginn
                 # eager input streaming, or a free model's malformed call). Re-issue, bounded.
                 json_retries += 1
                 if json_retries > 2:
-                    raise
+                    raise free_llm.FreeLLMError("The AI model did not return a usable answer.") from None
                 continue
 
             if (u := getattr(response, "usage", None)) is not None:
@@ -708,8 +714,13 @@ async def run_turn(session: Session, user_text: str, mode: AdvisorMode = "beginn
             model_label=model_label(client), tools_called=tools_trace,
             total_latency_ms=round((time.perf_counter() - turn_started) * 1000),
             input_tokens=usage["in"], output_tokens=usage["out"])}
+        finished = True
         yield {"type": "done"}
 
+    except (asyncio.CancelledError, GeneratorExit):
+        if not finished:
+            rollback()  # the user closed the page mid-answer: leave no half-finished turn behind
+        raise
     except free_llm.FreeLLMError as exc:
         rollback()
         yield {"type": "error", "message": f"{exc} Please try again in a minute."}

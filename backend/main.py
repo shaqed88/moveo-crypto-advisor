@@ -44,7 +44,7 @@ import logging
 import os
 import time
 from collections import deque
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any
 from pathlib import Path as FsPath
@@ -181,13 +181,19 @@ async def market(limit: int = Query(20, ge=1, le=50)) -> list[CoinSnapshot]:
 NEWS_FILTER = r"^[A-Za-z0-9 _-]+$"
 
 
+ANOMALY_WAIT_S = 8.0
+
+
 @app.get("/api/market/anomalies")
 async def market_anomalies(limit: int = Query(5, ge=1, le=20)) -> dict:
     """Coins moving unusually (|z| >= 2.5 vs the top 50), from the background Z-score scanner.
     If the scheduler has not run recently (fresh start), scan now: one cached market call."""
     last = worker._state["last_scan_at"]
     if last is None or (datetime.now(timezone.utc) - datetime.fromisoformat(last)).total_seconds() > 20 * 60:
-        await worker.anomaly_scan()
+        try:  # explanations may still be on their way: show the alerts without waiting for them
+            await asyncio.wait_for(asyncio.shield(worker.anomaly_scan()), ANOMALY_WAIT_S)
+        except asyncio.TimeoutError:
+            pass
     return {"anomalies": await asyncio.to_thread(worker.recent_alerts, 24, limit),
             "last_scan_at": worker._state["last_scan_at"], "threshold_z": worker.Z_THRESHOLD,
             "universe": f"top {worker.SCAN_UNIVERSE} coins by market cap"}
@@ -519,12 +525,38 @@ def register(body: RegisterIn, db: DB = Depends(get_db)) -> AuthResponse:
     return AuthResponse(token=create_token(user), user=_user_out(user))
 
 
+# Brute-force protection: too many wrong passwords for one account pause its sign-in for a while.
+# In memory (one server process). The demo account is exempt: its password is public, and locking
+# it would only lock visitors out.
+LOGIN_MAX_FAILURES = 8
+LOGIN_WINDOW_S = 5 * 60
+_login_failures: dict[str, deque[float]] = {}
+
+
+def _recent_failures(key: str) -> deque[float]:
+    now = time.monotonic()
+    if len(_login_failures) > 5000:  # random names must not fill the memory
+        for k in [k for k, v in _login_failures.items() if now - v[-1] > LOGIN_WINDOW_S]:
+            _login_failures.pop(k, None)
+    recent = deque((t for t in _login_failures.get(key, ()) if now - t < LOGIN_WINDOW_S), maxlen=LOGIN_MAX_FAILURES)
+    return recent
+
+
 @app.post("/api/auth/login", response_model=AuthResponse)
 def login(body: LoginIn, background: BackgroundTasks, db: DB = Depends(get_db)) -> AuthResponse:
     user = find_user(db, body.identifier)
+    # One counter per account, whether the email or the username was typed
+    key = f"user:{user.id}" if user else f"name:{body.identifier.strip().lower()}"
+    limited = user is None or user.id != demo_user_id
+    failures = _recent_failures(key)
+    if limited and len(failures) >= LOGIN_MAX_FAILURES:
+        raise HTTPException(429, "Too many wrong attempts. Please wait a few minutes and try again.")
     # Same message for "no such user" and "wrong password": don't reveal which emails exist.
     if user is None or not verify_password(body.password, user.password_hash):
+        failures.append(time.monotonic())
+        _login_failures[key] = failures
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password.")
+    _login_failures.pop(key, None)
     background.add_task(prewarm_insight, user.id)  # runs after the response is sent
     return AuthResponse(token=create_token(user), user=_user_out(user))
 
@@ -990,38 +1022,40 @@ async def chat(req: ChatRequest, user: User = Depends(get_current_user),
         new_profile, done, turn_trace = None, False, None
         started, first_token = time.perf_counter(), None
 
-        async with session.lock:
-            yield f"data: {json.dumps({'type': 'session', 'session': {'id': chat_id, 'title': chat_title}})}\n\n"
-            async for event in agent.run_turn(session, req.message, mode):
-                kind = event["type"]
-                if kind == "text":
-                    if first_token is None:
-                        first_token = round((time.perf_counter() - started) * 1000)
-                    text.append(event["text"])
-                elif kind == "tool_start":
-                    steps[event["id"]] = {"label": event["label"], "summary": None, "ok": None}
-                elif kind == "tool_end":
-                    steps[event["id"]].update(summary=event["summary"], ok=event["ok"])
-                elif kind == "news":
-                    seen = {a["url"] for a in news_items}
-                    news_items += [a for a in event["articles"] if a["url"] not in seen]
-                elif kind == "allocation":
-                    allocation = event["allocation"]
-                elif kind in ("risk", "backtest", "stress"):
-                    quant_cards[kind] = event[kind]
-                elif kind == "followups":
-                    followups = event["items"]
-                elif kind == "profile":
-                    new_profile = event["profile"]
-                elif kind == "trace":
-                    turn_trace = event["trace"]
-                elif kind == "done":
-                    done = True
-                yield f"data: {json.dumps(event, default=str)}\n\n"
-
-        CHAT_LATENCY.append((first_token, round((time.perf_counter() - started) * 1000)))
-        _save_turn(user_id, chat_id, is_new, done, req.message, "".join(text), list(steps.values()),
-                   followups, {"news": news_items, "allocation": allocation, **quant_cards}, new_profile, turn_trace)
+        try:
+            async with session.lock:
+                yield f"data: {json.dumps({'type': 'session', 'session': {'id': chat_id, 'title': chat_title}})}\n\n"
+                async with aclosing(agent.run_turn(session, req.message, mode)) as turn:
+                    async for event in turn:
+                        kind = event["type"]
+                        if kind == "text":
+                            if first_token is None:
+                                first_token = round((time.perf_counter() - started) * 1000)
+                            text.append(event["text"])
+                        elif kind == "tool_start":
+                            steps[event["id"]] = {"label": event["label"], "summary": None, "ok": None}
+                        elif kind == "tool_end":
+                            steps[event["id"]].update(summary=event["summary"], ok=event["ok"])
+                        elif kind == "news":
+                            seen = {a["url"] for a in news_items}
+                            news_items += [a for a in event["articles"] if a["url"] not in seen]
+                        elif kind == "allocation":
+                            allocation = event["allocation"]
+                        elif kind in ("risk", "backtest", "stress"):
+                            quant_cards[kind] = event[kind]
+                        elif kind == "followups":
+                            followups = event["items"]
+                        elif kind == "profile":
+                            new_profile = event["profile"]
+                        elif kind == "trace":
+                            turn_trace = event["trace"]
+                        elif kind == "done":
+                            done = True
+                        yield f"data: {json.dumps(event, default=str)}\n\n"
+        finally:  # also when the browser disconnects: keep a finished answer, drop an unfinished new chat
+            CHAT_LATENCY.append((first_token, round((time.perf_counter() - started) * 1000)))
+            _save_turn(user_id, chat_id, is_new, done, req.message, "".join(text), list(steps.values()),
+                       followups, {"news": news_items, "allocation": allocation, **quant_cards}, new_profile, turn_trace)
 
     return StreamingResponse(
         event_stream(),

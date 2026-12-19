@@ -88,6 +88,8 @@ async def gather_data(coin: str) -> dict[str, Any]:
         raise tools.MarketDataError("price data unavailable") if isinstance(snap_res, Exception) else LookupError(
             f"No market data for '{coin}'.")
     snap = snap_res[1][0]
+    if snap.price_usd is None:  # listed but not traded
+        raise LookupError(f"No market price for '{coin}'.")
     symbol = snap.symbol.upper()
     articles = []
     if not isinstance(news, Exception):

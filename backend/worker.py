@@ -32,7 +32,7 @@ import statistics
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 import news_aggregator
@@ -51,6 +51,9 @@ _state: dict[str, Any] = {"last_scan_at": None, "last_error": None, "alerts": []
                           "insight_done": set(), "runs": {"anomaly_scan": 0, "precompute_insights": 0},
                           "explained": {}, "explain_budget": ["", 0]}
 _scheduler = None
+_scan_lock = asyncio.Lock()  # the scheduler and the API never explain the same alert twice
+RULE_LABEL = "Rule-based (news cross-check)"
+RULE_AFTER_AI_LABEL = "Rule-based (AI model unavailable)"  # an AI call was spent but failed: still counts
 
 
 # --- pure math (unit-tested) ------------------------------------------------------------
@@ -92,6 +95,11 @@ def _today() -> str:
 
 
 async def anomaly_scan() -> list[dict[str, Any]]:
+    async with _scan_lock:
+        return await _scan()
+
+
+async def _scan() -> list[dict[str, Any]]:
     _state["runs"]["anomaly_scan"] += 1
     try:
         _, snaps = await tools.get_top_market_coins(SCAN_UNIVERSE)
@@ -163,13 +171,15 @@ async def _llm_explanation(a: dict[str, Any], related: list[dict[str, Any]]) -> 
 async def explain(a: dict[str, Any], articles: list[dict[str, Any]], *, use_llm: bool) -> dict[str, Any]:
     related = news_aggregator.search(articles, news_aggregator.coin_terms(a["symbol"], a["name"]), min_hits=1)[:4]
     related = [{"title": r["title"], "source": r["source"], "url": r["url"]} for r in related]
-    text, model = rule_explanation(a, related), "Rule-based (news cross-check)"
+    text, model, called = rule_explanation(a, related), RULE_LABEL, False
     if related and use_llm:  # no matching news -> no LLM call needed: the honest answer is already known
+        called = True
         try:
             text, model = await _llm_explanation(a, related)
         except RuntimeError:
-            pass
-    return {"explanation": text, "explanation_model": model, "related_news": related}
+            model = RULE_AFTER_AI_LABEL
+    return {"explanation": text, "explanation_model": model, "related_news": related,
+            "_llm_called": called}
 
 
 async def explain_all(alerts: list[dict[str, Any]], day: str) -> None:
@@ -179,15 +189,23 @@ async def explain_all(alerts: list[dict[str, Any]], day: str) -> None:
         logger.warning("anomaly explainer: news unavailable: %s", exc)
         articles = []
     if _state["explain_budget"][0] != day:
-        _state["explain_budget"] = [day, 0]
+        _state["explain_budget"] = [day, await asyncio.to_thread(_explained_by_ai, day)]  # survives restarts
         _state["explained"] = {k: v for k, v in _state["explained"].items() if k[2] == day}
     for a in alerts:
         use_llm = a["kind"] == "price_move" and _state["explain_budget"][1] < EXPLAIN_PER_DAY
         info = await explain(a, articles, use_llm=use_llm)
-        if info["explanation_model"] != "Rule-based (news cross-check)":
+        if info.pop("_llm_called"):  # a failed call costs quota too
             _state["explain_budget"][1] += 1
         a.update(info)
         _state["explained"][(a["coin_id"], a["kind"], day)] = info
+
+
+def _explained_by_ai(day: str) -> int:
+    """AI calls already spent today (failed ones too), so a restart does not reset the daily budget."""
+    with SessionLocal() as db:
+        return db.scalar(select(func.count()).select_from(AnomalyAlert).where(
+            AnomalyAlert.day == day, AnomalyAlert.explanation_model.is_not(None),
+            AnomalyAlert.explanation_model != RULE_LABEL)) or 0
 
 
 def _known_today(day: str) -> set[tuple[str, str]]:

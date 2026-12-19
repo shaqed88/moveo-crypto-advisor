@@ -96,10 +96,11 @@ def _thin(points: list[float], n: int = 42) -> list[float]:
 
 async def get_prices(prefs: Preferences) -> dict[str, Any]:
     ids = coin_ids(prefs)
+    params = {"vs_currency": "usd", "ids": ",".join(sorted(ids)), "sparkline": "true",
+              "price_change_percentage": "24h,7d"}
     rows = await tools._fetch(
         f"{tools.COINGECKO_BASE}/coins/markets",
-        {"vs_currency": "usd", "ids": ",".join(sorted(ids)), "sparkline": "true",
-         "price_change_percentage": "24h,7d"},
+        params,
         tools.PRICE_TTL,
         headers=tools._coingecko_headers(),
     )
@@ -112,7 +113,8 @@ async def get_prices(prefs: Preferences) -> dict[str, Any]:
         "sparkline": _thin(((r.get("sparkline_in_7d") or {}).get("price")) or []),
     } for r in rows]
     coins.sort(key=lambda c: order.get(c["id"], 99))
-    return {"coins": coins, "source": "CoinGecko /coins/markets", "fetched_at": tools._now_iso()}
+    return {"coins": coins, "source": "CoinGecko /coins/markets",
+            "fetched_at": tools.fetched_at(f"{tools.COINGECKO_BASE}/coins/markets", params)}
 
 
 # ---------------------------------------------------------------------------

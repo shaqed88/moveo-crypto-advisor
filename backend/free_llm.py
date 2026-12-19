@@ -45,6 +45,7 @@ FREE_MODELS = [m.strip() for m in os.getenv(
 TIMEOUT_S = float(os.getenv("FREE_LLM_TIMEOUT_S", "60"))
 RETRY_429_S = float(os.getenv("FREE_LLM_RETRY_S", "4"))
 
+UNREACHABLE = "The free AI models could not be reached."
 LAST_MODEL: dict[str, str] = {}  # which model really answered last, shown in labels and /api/system
 
 
@@ -179,7 +180,11 @@ class _Stream:
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_S, connect=10))
         for attempt in range(2):
             req = self._client.build_request("POST", OPENROUTER_URL, headers=_headers(), json=_body(self.kwargs, True))
-            self._resp = await self._client.send(req, stream=True)
+            try:
+                self._resp = await self._client.send(req, stream=True)
+            except httpx.HTTPError as exc:
+                await self._client.aclose()  # __aexit__ does not run when __aenter__ fails
+                raise FreeLLMError(UNREACHABLE) from exc
             if self._resp.status_code != 429 or attempt:
                 break
             await self._resp.aclose()
@@ -201,6 +206,13 @@ class _Stream:
         return self._events()
 
     async def _events(self):
+        try:
+            async for piece in self._parse_lines():
+                yield piece
+        except httpx.HTTPError as exc:  # the connection dropped mid-answer
+            raise FreeLLMError(UNREACHABLE) from exc
+
+    async def _parse_lines(self):
         async for line in self._resp.aiter_lines():
             if not line.startswith("data: "):
                 continue  # ": OPENROUTER PROCESSING" keep-alive comments

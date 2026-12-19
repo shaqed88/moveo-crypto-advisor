@@ -254,6 +254,22 @@ STOPWORDS = {"the", "a", "an", "is", "are", "was", "were", "be", "to", "of", "in
 DENIAL_WORDS = re.compile(r"\b(den(y|ies|ied)|false|fake|hoax|debunk\w*|not true|misleading|refute\w*|scam alert)\b", re.I)
 
 
+# A headline with the opposite verb contradicts the claim, even when the other words match
+AFFIRM_WORDS = re.compile(r"\b(approv\w*|accept\w*|adopt\w*|launch\w*|legali[sz]\w*|buy(s|ing)?|bought|ris(e|es|ing)|rose|"
+                          r"surg\w*|jump\w*|rall(y|ies|ied)|gain(s|ed)?)\b", re.I)
+NEGATE_WORDS = re.compile(r"\b(reject\w*|den(y|ies|ied)|delay\w*|postpon\w*|block(s|ed|ing)?|ban(s|ned)?|sell(s|ing)?|sold|"
+                          r"fall(s|ing)?|fell|drop\w*|plung\w*|crash\w*|not|never)\b", re.I)
+
+
+def _direction(text: str) -> int:
+    """+1 affirming, -1 negating, 0 unclear (neither, or both)."""
+    return bool(AFFIRM_WORDS.search(text)) - bool(NEGATE_WORDS.search(text))
+
+
+def contradicts(claim: str, title: str) -> bool:
+    return _direction(claim) * _direction(title) == -1
+
+
 def key_terms(query: str) -> list[str]:
     words = re.findall(r"[A-Za-z0-9$][A-Za-z0-9.$-]*", query)
     out: list[str] = []
@@ -290,7 +306,8 @@ def verify(articles: list[dict[str, Any]], query: str) -> dict[str, Any]:
     terms = key_terms(query)
     matches = search(articles, terms)
     outlets = sorted({source_family(src) for a in matches for src in [a["source"], *a.get("_also_reported_by", [])]})
-    denied = any(DENIAL_WORDS.search(f"{a['title']} {a.get('summary') or ''}") for a in matches)
+    denied = any(DENIAL_WORDS.search(f"{a['title']} {a.get('summary') or ''}") or contradicts(query, a["title"])
+                 for a in matches)
     if not matches:
         status = "unverified_rumor"
     elif len(outlets) >= 2 and not denied:

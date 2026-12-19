@@ -24,7 +24,7 @@ import os
 import re
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any
@@ -46,6 +46,7 @@ PRICE_TTL = 60
 NEWS_TTL = 120
 FEAR_GREED_TTL = 5 * 60
 SEARCH_TTL = 24 * 60 * 60  # coin IDs practically never change
+MAX_STALE_S = 6 * 60 * 60  # older than this, "data unavailable" is more honest than a cached value
 
 
 class MarketDataError(Exception):
@@ -70,7 +71,7 @@ class TTLCache:
 
     def get_stale(self, key: str) -> Any | None:
         hit = self._data.get(key)
-        return hit[1] if hit else None
+        return hit[1] if hit and time.monotonic() - hit[0] < MAX_STALE_S else None
 
     def set(self, key: str, value: Any) -> None:
         self._data[key] = (time.monotonic(), value)
@@ -230,7 +231,11 @@ async def _fetch_network(url: str, params: dict[str, Any], cache_key: str, stat:
             last_error = f"HTTP 429, rate limited for {wait:.0f} s"
             break
         if resp.is_success:
-            data = resp.json() if as_json else resp.content
+            try:
+                data = resp.json() if as_json else resp.content
+            except ValueError:  # e.g. an HTML maintenance page sent with status 200
+                last_error = "unreadable response"
+                break
             _cache.set(cache_key, data)
             stat["last_ok_at"] = _now_iso()
             return data
@@ -244,6 +249,12 @@ async def _fetch_network(url: str, params: dict[str, Any], cache_key: str, stat:
         stat["stale_served"] += 1
         return stale
     raise MarketDataError(f"request to {httpx.URL(url).host} failed ({last_error})")
+
+
+def fetched_at(url: str, params: dict[str, Any]) -> str:
+    """When the data now in the cache was really fetched (it may be a stale fallback)."""
+    age = _cache.age(f"{url}?{sorted(params.items())}") or 0.0
+    return (datetime.now(timezone.utc) - timedelta(seconds=age)).strftime("%Y-%m-%d %H:%M UTC")
 
 
 def _now_iso() -> str:
@@ -321,10 +332,14 @@ def _snapshot(row: dict[str, Any]) -> CoinSnapshot:
     )
 
 
+def _markets_params(ids: list[str]) -> dict[str, Any]:
+    return {"vs_currency": "usd", "ids": ",".join(sorted(set(ids))), "price_change_percentage": "24h"}
+
+
 async def _markets(ids: list[str]) -> list[CoinSnapshot]:
     rows = await _fetch(
         f"{COINGECKO_BASE}/coins/markets",
-        {"vs_currency": "usd", "ids": ",".join(sorted(set(ids))), "price_change_percentage": "24h"},
+        _markets_params(ids),
         PRICE_TTL,
         headers=_coingecko_headers(),
     )
@@ -348,7 +363,7 @@ async def get_coin_price_and_metrics(coin_ids: list[str]) -> tuple[dict[str, Any
 
     payload: dict[str, Any] = {
         "source": "CoinGecko /coins/markets",
-        "fetched_at": _now_iso(),
+        "fetched_at": fetched_at(f"{COINGECKO_BASE}/coins/markets", _markets_params(list(resolved.values()))),
         "currency": "USD",
         "coins": [s.model_dump(exclude={"image"}) for s in snapshots],
         "not_found": not_found,
@@ -359,17 +374,18 @@ async def get_coin_price_and_metrics(coin_ids: list[str]) -> tuple[dict[str, Any
 
 
 async def get_top_market_coins(limit: int = 10) -> tuple[dict[str, Any], list[CoinSnapshot]]:
+    params = {"vs_currency": "usd", "order": "market_cap_desc", "per_page": limit, "page": 1,
+              "price_change_percentage": "24h"}
     rows = await _fetch(
         f"{COINGECKO_BASE}/coins/markets",
-        {"vs_currency": "usd", "order": "market_cap_desc", "per_page": limit, "page": 1,
-         "price_change_percentage": "24h"},
+        params,
         PRICE_TTL,
         headers=_coingecko_headers(),
     )
     snapshots = [_snapshot(r) for r in rows]
     payload = {
         "source": "CoinGecko /coins/markets (ordered by market cap)",
-        "fetched_at": _now_iso(),
+        "fetched_at": fetched_at(f"{COINGECKO_BASE}/coins/markets", params),
         "currency": "USD",
         "coins": [s.model_dump(exclude={"image"}) for s in snapshots],
     }
@@ -431,8 +447,8 @@ CATEGORY_KEYWORDS: dict[str, list[str]] = {
     "SOL": ["solana", "sol"],
     "XRP": ["xrp", "ripple"],
     "DEFI": ["defi", "decentralized finance", "lending", "dex", "liquidity"],
-    "REGULATION": ["regulat", "sec", "law", "bill", "compliance", "lawmaker", "court", "ban"],
-}
+    "REGULATION": ["regulat*", "sec", "law", "lawsuit", "bill", "compliance", "lawmaker", "court", "ban", "banned"],
+}  # whole words (plural allowed); a trailing * marks a stem
 
 
 def _clean(text: str | None, limit: int = 250) -> str:
@@ -444,17 +460,20 @@ def _clean(text: str | None, limit: int = 250) -> str:
 def _matches(category: str, *texts: str) -> bool:
     words = CATEGORY_KEYWORDS.get(category, [category.lower()])
     blob = " ".join(texts).lower()
-    return any(re.search(rf"\b{re.escape(w)}", blob) for w in words)
+    return any(re.search(rf"\b{re.escape(w[:-1])}" if w.endswith("*") else rf"\b{re.escape(w)}s?\b", blob)
+               for w in words)
 
 
 async def _news_rss(category: str) -> list[NewsArticle]:
     articles: list[tuple[datetime, NewsArticle]] = []
+    feeds_read = 0
     for publisher, url in RSS_FEEDS.items():
         try:
             raw = await _fetch(url, {}, NEWS_TTL, as_json=False)
             root = ET.fromstring(raw)
         except (MarketDataError, ET.ParseError):
             continue  # one feed down is fine, the other still answers
+        feeds_read += 1
         for item in root.findall("./channel/item"):
             title = _clean(item.findtext("title"), 200)
             summary = _clean(item.findtext("description"))
@@ -473,7 +492,7 @@ async def _news_rss(category: str) -> list[NewsArticle]:
                 url=item.findtext("link") or "",
                 categories=tags,
             )))
-    if not articles and category == "ALL":
+    if not feeds_read or (not articles and category == "ALL"):  # an outage is not "no news"
         raise MarketDataError("no news feed reachable")
     articles.sort(key=lambda pair: pair[0], reverse=True)
     return [a for _, a in articles]
