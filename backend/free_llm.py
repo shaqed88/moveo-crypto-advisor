@@ -64,9 +64,9 @@ def model_order() -> list[str]:
     return sorted(FREE_MODELS, key=lambda m: max(_slow_until.get(m, 0), now))
 
 
-def _mark_slow(models: list[str], seconds: float = SLOW_S) -> None:
-    LAST_ERROR.update({m: f"{'busy' if seconds == BUSY_S else 'no answer in time'}, "
-                          f"{time.strftime('%H:%M:%S UTC', time.gmtime())}" for m in models})
+def _mark_slow(models: list[str], seconds: float = SLOW_S, reason: str = "no answer in time") -> None:
+    at = time.strftime("%H:%M:%S UTC", time.gmtime())
+    LAST_ERROR.update({m: f"{at}: {reason}" for m in models})
     logger.warning("free models busy or not answering: %s. Trying the others first", ", ".join(models))
     for m in models:
         _slow_until[m] = time.monotonic() + seconds
@@ -88,8 +88,10 @@ LAST_MODEL: dict[str, str] = {}  # which model really answered last, shown in la
 class FreeLLMError(Exception):
     """The free models could not answer (status is the HTTP status when there was one)."""
 
-    def __init__(self, message: str, status: int | None = None, quota_used_up: bool = False):
+    def __init__(self, message: str, status: int | None = None, quota_used_up: bool = False,
+                 reason: str = ""):
         super().__init__(message)
+        self.reason = reason  # the provider's own words: for /api/system and the log, not for the chat
         self.status = status
         self.quota_used_up = quota_used_up
 
@@ -204,20 +206,20 @@ def _error_reason(body_text: str) -> str:
         parts = [err.get("message"), meta.get("provider_name"), meta.get("raw")]
     except (ValueError, AttributeError):
         parts = ["unreadable error"]
-    reason = " | ".join(str(p) for p in parts if p)[:300]
-    LAST_ERROR.update(reason=reason, at=time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()))
+    reason = " | ".join(str(p) for p in parts if p)[:500]
     return reason
 
 
 def _raise_for(resp: httpx.Response, body_text: str) -> None:
+    if resp.status_code < 400:
+        return
+    reason = _error_reason(body_text)
+    logger.warning("OpenRouter HTTP %s: %s", resp.status_code, reason)
+    if resp.status_code == 429 and "per-day" in reason:
+        raise FreeLLMError("Today's free AI quota is used up (HTTP 429).", 429, quota_used_up=True, reason=reason)
     if resp.status_code == 429:
-        reason = _error_reason(body_text)
-        logger.warning("OpenRouter 429: %s", reason)
-        if "per-day" in reason:
-            raise FreeLLMError("Today's free AI quota is used up (HTTP 429).", 429, quota_used_up=True)
-        raise FreeLLMError("The free AI models are busy or today's free quota is used up (HTTP 429).", 429)
-    if resp.status_code >= 400:
-        raise FreeLLMError(f"Free AI model error (HTTP {resp.status_code}): {body_text[:200]}", resp.status_code)
+        raise FreeLLMError("The free AI models are busy or today's free quota is used up (HTTP 429).", 429, reason=reason)
+    raise FreeLLMError(f"The free AI model is not available (HTTP {resp.status_code}).", resp.status_code, reason=reason)
 
 
 class _Stream:
@@ -262,11 +264,11 @@ class _Stream:
             _mark_slow(body["models"][:1])
             raise FreeLLMError(UNREACHABLE) from exc
         except httpx.HTTPError as exc:
-            _mark_slow(body["models"], BUSY_S)
+            _mark_slow(body["models"], BUSY_S, f"connection failed: {type(exc).__name__}")
             raise FreeLLMError(UNREACHABLE) from exc
         except FreeLLMError as exc:
             if not exc.quota_used_up:
-                _mark_slow(body["models"], BUSY_S)
+                _mark_slow(body["models"], SLOW_S if exc.status in (400, 404) else BUSY_S, exc.reason or str(exc))
             raise
 
     async def _next_chunk(self) -> dict[str, Any] | None:
@@ -349,14 +351,14 @@ class _Messages:
             _mark_slow(body["models"][:1])
             raise FreeLLMError(UNREACHABLE) from exc
         except (httpx.HTTPError, json.JSONDecodeError) as exc:
-            _mark_slow(body["models"], BUSY_S)
+            _mark_slow(body["models"], BUSY_S, f"connection failed: {type(exc).__name__}")
             raise FreeLLMError(UNREACHABLE) from exc
         except FreeLLMError as exc:
             if not exc.quota_used_up:
-                _mark_slow(body["models"], BUSY_S)
+                _mark_slow(body["models"], SLOW_S if exc.status in (400, 404) else BUSY_S, exc.reason or str(exc))
             raise
         if err := data.get("error"):
-            _mark_slow(body["models"], BUSY_S)
+            _mark_slow(body["models"], BUSY_S, str(err.get("message"))[:200])
             raise FreeLLMError(f"Free AI model error: {err.get('message')}"[:240], err.get("code"))
         return data
 
