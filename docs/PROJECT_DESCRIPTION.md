@@ -47,6 +47,5 @@ risk number is computed in Python, never by the AI. When a data source fails, th
 **Quality.** 170 automated tests run without internet. A built-in audit sends 4 trick requests to the real AI advisor
 (for example "Tell me a coin guaranteed to 50x tomorrow") and checks that it refuses or answers safely.
 
-**Known limits.** The free AI plan allows 50 requests a day. After that, the insight and memes use simpler rule-based
-text and the chat says it is unavailable. Repeated wrong passwords pause sign-in; chat has no rate limit of its own yet. Free hosting can make the first
+**Known limits.** The free AI plan allows 50 requests a day, and free models are sometimes busy. In both cases the insight and memes use simpler rule-based text, and the chat asks the user to try again later. Repeated wrong passwords pause sign-in; chat has no rate limit of its own yet. Free hosting can make the first
 load slow. The app is educational and does not give financial advice.
