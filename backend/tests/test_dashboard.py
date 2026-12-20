@@ -269,8 +269,8 @@ def test_insight_moves_past_a_busy_free_model(monkeypatch):
         assert req.headers["Authorization"] == "Bearer test-key"
         if len(seen) == 1:
             return httpx.Response(429, json={"error": {"message": "busy"}})
-        chunk = {"model": seen[-1], "choices": [{"finish_reason": "stop", "delta": {
-            "content": "**HODLers:** a calm week is a good time to review your plan."}}]}
+        answer = "" if len(seen) == 2 else "**HODLers:** a calm week is a good time to review your plan."
+        chunk = {"model": seen[-1], "choices": [{"finish_reason": "stop", "delta": {"content": answer}}]}
         return httpx.Response(200, text=f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n")
 
     real = httpx.AsyncClient
@@ -278,9 +278,9 @@ def test_insight_moves_past_a_busy_free_model(monkeypatch):
     monkeypatch.setattr(free_llm.httpx, "AsyncClient", lambda *a, **kw: real(transport=httpx.MockTransport(handler)))
     monkeypatch.setattr(free_llm, "_slow_until", {})
     text, label = asyncio.run(dashboard._openrouter("context"))
-    assert seen == free_llm.FREE_MODELS[:2]
+    assert seen == free_llm.FREE_MODELS[:3]  # busy, then empty, then a real answer
     assert text.startswith("HODLers:")  # markdown stripped
-    assert label == f"OpenRouter · {seen[1]} (free)"
+    assert label == f"OpenRouter · {seen[2]} (free)"
 
 
 def test_profile_save_accepts_the_profile_object_as_received(client):

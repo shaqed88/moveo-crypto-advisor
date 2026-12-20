@@ -80,6 +80,11 @@ def _mark_slow(models: list[str], seconds: float = SLOW_S, reason: str = "no ans
         _slow_until[m] = time.monotonic() + seconds
 
 
+def mark_empty(model: str) -> None:
+    """The model answered without any text: put it at the end of the line."""
+    _mark_slow([m for m in FREE_MODELS if m.split(":")[0] == model.split(":")[0]], reason="empty answer")
+
+
 def _can_retry(exc: "FreeLLMError", attempt: int) -> bool:
     """Timeouts, dropped connections, 5xx and a busy model: another one may work. Daily quota, key problems: no."""
     if attempt + 1 >= MAX_ATTEMPTS:

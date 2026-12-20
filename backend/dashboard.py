@@ -216,15 +216,19 @@ async def _openrouter(context: str) -> tuple[str, str]:
     """Same path as the chat (free_llm.py): a busy or hung free model is skipped for the next one."""
     import free_llm
 
-    text = ""
-    async with free_llm.FreeClient().messages.stream(
-            model="free", max_tokens=1500, system=INSIGHT_SYSTEM,
-            first_data_s=40,  # nobody is waiting, and "thinking" models send nothing until they are done
-            messages=[{"role": "user", "content": context}]) as stream:
-        async for event in stream:
-            if event.type == "text":
-                text += event.text
-        final = await stream.get_final_message()
+    for _ in range(2):
+        text = ""
+        async with free_llm.FreeClient().messages.stream(
+                model="free", max_tokens=5000, system=INSIGHT_SYSTEM,  # thinking tokens count too
+                first_data_s=40,  # nobody is waiting, and "thinking" models send nothing until they are done
+                messages=[{"role": "user", "content": context}]) as stream:
+            async for event in stream:
+                if event.type == "text":
+                    text += event.text
+            final = await stream.get_final_message()
+        if len(_clean_insight(text)) >= 40:
+            break
+        free_llm.mark_empty(final.model)  # it spent everything on thinking: ask another model
     return _clean_insight(text), free_llm.label(final.model)
 
 
