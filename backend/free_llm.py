@@ -262,7 +262,7 @@ class _Stream:
         body = _body(self.kwargs, True, model)
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(TIMEOUT_S, connect=10))
         try:
-            async with asyncio.timeout(FIRST_DATA_S):
+            async with asyncio.timeout(self.kwargs.get("first_data_s") or FIRST_DATA_S):
                 req = self._client.build_request("POST", OPENROUTER_URL, headers=_headers(), json=body)
                 self._resp = await self._client.send(req, stream=True)
                 if self._resp.status_code >= 400:

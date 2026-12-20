@@ -219,6 +219,7 @@ async def _openrouter(context: str) -> tuple[str, str]:
     text = ""
     async with free_llm.FreeClient().messages.stream(
             model="free", max_tokens=1500, system=INSIGHT_SYSTEM,
+            first_data_s=40,  # nobody is waiting, and "thinking" models send nothing until they are done
             messages=[{"role": "user", "content": context}]) as stream:
         async for event in stream:
             if event.type == "text":
@@ -265,7 +266,7 @@ def rule_based_insight(prefs: Preferences, prices: dict[str, Any] | None, fear_g
 
 # Seconds each provider gets before the next one is tried. Writing runs in the background and the card shows
 # a rules-based preview after 4 s, so there is time to move past several busy or hung free models.
-PROVIDER_TIMEOUT_S = {"_openrouter": 60.0, "_claude": 6.0}
+PROVIDER_TIMEOUT_S = {"_openrouter": 150.0, "_claude": 6.0}
 RULE_BASED_LABEL = "Rule-based (no AI provider reachable)"
 
 # Last failure per insight provider, shown in /api/system (status code + message, never the key)
