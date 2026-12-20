@@ -197,7 +197,7 @@ export default function DashboardView({ user, onAsk, onOpenMarket }) {
     try {
       const ins = await getInsight();
       setInsight(ins);
-      if (ins.pending && attempt < 5) insightRetry.current = setTimeout(() => loadInsight(attempt + 1), 6000);
+      if (ins.pending && attempt < 10) insightRetry.current = setTimeout(() => loadInsight(attempt + 1), 6000);
     } catch (err) {
       setInsightError(err.message);
     }

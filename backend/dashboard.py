@@ -181,12 +181,6 @@ def pick_meme(prefs: Preferences, exclude: str | None = None, downvoted: set[str
 # ---------------------------------------------------------------------------
 # AI Insight of the Day
 # ---------------------------------------------------------------------------
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-# Free models come and go on OpenRouter, so send a list: OpenRouter tries them in order
-# ("models" fallback routing). "openrouter/free" is their router to any free model that is up.
-OPENROUTER_MODELS = [m.strip() for m in os.getenv(
-    "OPENROUTER_MODELS", "google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free,openrouter/free").split(",") if m.strip()]
-
 INSIGHT_SYSTEM = (
     "You write the 'AI Insight of the Day' for a crypto dashboard. Write 3 or 4 short sentences, "
     "under 90 words, plain English, no markdown, no headings.\n"
@@ -219,23 +213,18 @@ def _clean_insight(text: str) -> str:
 
 
 async def _openrouter(context: str) -> tuple[str, str]:
-    key = os.getenv("OPENROUTER_API_KEY")
-    if not key:
-        raise RuntimeError("no OPENROUTER_API_KEY")
-    async with httpx.AsyncClient(timeout=25) as client:
-        resp = await client.post(OPENROUTER_URL, headers={"Authorization": f"Bearer {key}"}, json={
-            # Room for "thinking" models too: their reasoning tokens count against max_tokens
-            "models": OPENROUTER_MODELS[:3], "max_tokens": 1500, "temperature": 0.6,
-            "reasoning": {"effort": "low", "exclude": True},
-            "messages": [{"role": "system", "content": INSIGHT_SYSTEM}, {"role": "user", "content": context}],
-        })
-        resp.raise_for_status()
-        data = resp.json()
-        message = data["choices"][0]["message"]
-        # Some free models are "reasoning" models: the answer can arrive empty with the text in "reasoning"
-        text = message.get("content") or ""
-    # Label with the model that actually answered (free models are tagged ":free")
-    return _clean_insight(text), f"OpenRouter · {data.get('model') or OPENROUTER_MODELS[0]} (free)"
+    """Same path as the chat (free_llm.py): a busy or hung free model is skipped for the next one."""
+    import free_llm
+
+    text = ""
+    async with free_llm.FreeClient().messages.stream(
+            model="free", max_tokens=1500, system=INSIGHT_SYSTEM,
+            messages=[{"role": "user", "content": context}]) as stream:
+        async for event in stream:
+            if event.type == "text":
+                text += event.text
+        final = await stream.get_final_message()
+    return _clean_insight(text), free_llm.label(final.model)
 
 
 async def _claude(context: str) -> tuple[str, str]:
@@ -274,9 +263,9 @@ def rule_based_insight(prefs: Preferences, prices: dict[str, Any] | None, fear_g
     return " ".join(parts)
 
 
-# Seconds each provider gets before the next one is tried. Free models are slow, but generation
-# usually starts in the background (login / quiz saved), so the free model gets the longer slot.
-PROVIDER_TIMEOUT_S = {"_openrouter": 15.0, "_claude": 6.0}
+# Seconds each provider gets before the next one is tried. Writing runs in the background and the card shows
+# a rules-based preview after 4 s, so there is time to move past several busy or hung free models.
+PROVIDER_TIMEOUT_S = {"_openrouter": 60.0, "_claude": 6.0}
 RULE_BASED_LABEL = "Rule-based (no AI provider reachable)"
 
 # Last failure per insight provider, shown in /api/system (status code + message, never the key)

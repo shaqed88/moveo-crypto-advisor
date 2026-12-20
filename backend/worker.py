@@ -271,8 +271,11 @@ async def precompute_insights(limit: int = 25) -> int:
         if (day, uid) in _state["insight_done"]:
             continue
         await main.prewarm_insight(uid)
-        _state["insight_done"].add((day, uid))
         done += 1
+        with SessionLocal() as db:
+            model = db.scalar(select(DailyInsight.model).where(DailyInsight.user_id == uid, DailyInsight.day == day))
+        if model != main.dashboard.RULE_BASED_LABEL:  # no AI answer yet: try again in an hour
+            _state["insight_done"].add((day, uid))
     _state["insight_done"] = {k for k in _state["insight_done"] if k[0] == day}  # forget older days
     if done == 0:
         _state["insight_done"].add((day, "all"))  # everyone known is done: no DB queries until tomorrow

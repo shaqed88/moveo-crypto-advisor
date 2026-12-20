@@ -252,40 +252,35 @@ def test_health_is_light_and_db_check_is_separate(client):
     assert client.get("/api/health/db").json() == {"ok": True, "database": "sqlite"}
 
 
-def test_openrouter_request_uses_free_model_fallback_list(monkeypatch):
+def test_insight_moves_past_a_busy_free_model(monkeypatch):
+    """Live bug: the insight used its own short model list and gave up, while the chat found a free model."""
     import asyncio
+    import json
 
-    sent = {}
+    import httpx
 
-    class FakeResp:
-        def raise_for_status(self):
-            pass
+    import free_llm
 
-        def json(self):
-            return {"model": "google/gemma-4-31b-it:free",
-                    "choices": [{"message": {"content": "**HODLers:** a calm week is a good time to review your plan."}}]}
+    seen = []
 
-    class FakeClient:
-        def __init__(self, **kw):
-            pass
+    def handler(req):
+        body = json.loads(req.content)
+        seen.append(body["models"][0])
+        assert req.headers["Authorization"] == "Bearer test-key"
+        if len(seen) == 1:
+            return httpx.Response(429, json={"error": {"message": "busy"}})
+        chunk = {"model": seen[-1], "choices": [{"finish_reason": "stop", "delta": {
+            "content": "**HODLers:** a calm week is a good time to review your plan."}}]}
+        return httpx.Response(200, text=f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n")
 
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *a):
-            return False
-
-        async def post(self, url, headers, json):
-            sent.update(url=url, auth=headers["Authorization"], body=json)
-            return FakeResp()
-
+    real = httpx.AsyncClient
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
-    monkeypatch.setattr(dashboard.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(free_llm.httpx, "AsyncClient", lambda *a, **kw: real(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(free_llm, "_slow_until", {})
     text, label = asyncio.run(dashboard._openrouter("context"))
-    assert sent["url"].startswith("https://openrouter.ai/") and sent["auth"] == "Bearer test-key"
-    assert all(m.endswith(":free") or m == "openrouter/free" for m in sent["body"]["models"])
+    assert seen == free_llm.FREE_MODELS[:2]
     assert text.startswith("HODLers:")  # markdown stripped
-    assert label == "OpenRouter · google/gemma-4-31b-it:free (free)"
+    assert label == f"OpenRouter · {seen[1]} (free)"
 
 
 def test_profile_save_accepts_the_profile_object_as_received(client):
@@ -342,6 +337,10 @@ def test_hung_free_model_falls_through_fast(client, fake_sources, monkeypatch):
 
 
 def test_rule_based_fallback_is_retried_later(client, fake_sources, monkeypatch):
+    import asyncio
+
+    import worker
+
     from datetime import datetime, timedelta, timezone
 
     from models import DailyInsight
@@ -357,6 +356,12 @@ def test_rule_based_fallback_is_retried_later(client, fake_sources, monkeypatch)
     monkeypatch.setattr(dashboard, "_claude", down)
     first = client.get("/api/dashboard/insight", headers=headers).json()
     assert first["model"] == dashboard.RULE_BASED_LABEL
+    # the hourly job does not count a rules-only text as done, so it tries the AI again later
+    monkeypatch.setitem(worker._state, "insight_done", set())
+    asyncio.run(worker.precompute_insights())
+    with database.SessionLocal() as db:
+        uid = db.get(DailyInsight, int(first["id"].split("-")[1])).user_id
+    assert (worker._today(), uid) not in worker._state["insight_done"]
     assert client.get("/api/dashboard/insight", headers=headers).json()["cached"] is True  # not hammering
 
     with database.SessionLocal() as db:  # 11 minutes later...
@@ -366,3 +371,5 @@ def test_rule_based_fallback_is_retried_later(client, fake_sources, monkeypatch)
     monkeypatch.setattr(dashboard, "_openrouter", back)
     again = client.get("/api/dashboard/insight", headers=headers).json()
     assert again["cached"] is False and again["model"] == "OpenRouter · fake (free)"
+    asyncio.run(worker.precompute_insights())
+    assert (worker._today(), uid) in worker._state["insight_done"]
